@@ -1,0 +1,195 @@
+import { useEffect, useState } from 'react';
+import { useAuth } from '../auth.jsx';
+import { api, formatDate, inr, ORDER_STATUSES } from '../api.js';
+import ProfileGate from '../components/ProfileGate.jsx';
+import OrderDrawer from '../components/OrderDrawer.jsx';
+import TrackingSlipModal from '../components/TrackingSlipModal.jsx';
+import { Badge, EmptyState, Icon, Spinner, useToast } from '../components/UI.jsx';
+
+const FILTERS = ['all', 'pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'];
+
+export default function Orders() {
+  const { profileComplete } = useAuth();
+  const toast = useToast();
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState('all');
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState(null);
+  const [slipOrder, setSlipOrder] = useState(null);
+  const [updating, setUpdating] = useState(false);
+
+  useEffect(() => {
+    if (!profileComplete) return undefined;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      setLoading(true);
+      api(`/seller/orders?status=${encodeURIComponent(status)}&search=${encodeURIComponent(search)}`)
+        .then((data) => !cancelled && setOrders(data.orders))
+        .catch((err) => toast.error(err.message))
+        .finally(() => !cancelled && setLoading(false));
+    }, 220);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [profileComplete, status, search, toast]);
+
+  const updateStatus = async (nextStatus) => {
+    if (!selected) return;
+    setUpdating(true);
+    try {
+      const data = await api(`/seller/orders/${selected.id}/status`, {
+        method: 'PATCH',
+        body: { status: nextStatus },
+      });
+      setSelected(data.order);
+      setOrders((list) => list.map((o) => (o.id === data.order.id ? data.order : o)));
+      toast.success(`Order ${data.order.order_number} marked ${nextStatus}.`);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  if (!profileComplete) return <ProfileGate message="See and fulfil orders as soon as your profile is complete." />;
+
+  const counts = orders.reduce((acc, o) => {
+    acc[o.status] = (acc[o.status] || 0) + 1;
+    return acc;
+  }, {});
+
+  return (
+    <div className="page-fade">
+      <div className="page__head">
+        <div>
+          <h2>Your orders</h2>
+          <p>Orders placed on shop.mechitrakar.com that include your products.</p>
+        </div>
+        <div className="page__actions">
+          <span className="badge badge--mechitrakar">
+            {orders.filter((o) => o.fulfillment_by === 'mechitrakar').length} Mechitrakar fulfilled
+          </span>
+          <span className="badge badge--seller-fulfil">
+            {orders.filter((o) => o.fulfillment_by === 'seller').length} seller fulfilled
+          </span>
+        </div>
+      </div>
+
+      <div className="toolbar">
+        <div className="search">
+          <Icon name="search" size={17} />
+          <input
+            className="input"
+            placeholder="Search order number, customer or product"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search orders"
+          />
+        </div>
+        <div className="filters">
+          {FILTERS.map((f) => (
+            <button key={f} type="button" className={`chip ${status === f ? 'chip--active' : ''}`} onClick={() => setStatus(f)}>
+              {f === 'all' ? 'All' : f[0].toUpperCase() + f.slice(1)}
+              {counts[f] ? <span className="count-pill">{counts[f]}</span> : null}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="card"><Spinner label="Loading orders…" /></div>
+      ) : orders.length === 0 ? (
+        <div className="card">
+          <EmptyState
+            icon="orders"
+            title={status === 'all' ? 'No orders yet' : `No ${status} orders`}
+            text="When a customer buys one of your products, the order appears here in real time."
+          />
+        </div>
+      ) : (
+        <div className="order-list">
+          {orders.map((order) => (
+            <article key={order.id} className="order-card" onClick={() => setSelected(order)}>
+              <div className="order-card__head">
+                <strong>{order.order_number}</strong>
+                {order.source === 'shopify' ? <Badge status="shopify">Shopify</Badge> : null}
+                <Badge status={order.status} />
+                <Badge status={order.fulfillment_by === 'mechitrakar' ? 'mechitrakar' : 'seller-fulfil'}>
+                  {order.fulfillment_by === 'mechitrakar' ? 'Mechitrakar ships' : 'You ship'}
+                </Badge>
+                <span className="muted">{formatDate(order.placed_at)}</span>
+              </div>
+
+              <div className="order-card__items">
+                {order.items.map((item) => (
+                  <div className="order-card__item" key={item.id}>
+                    <span>
+                      {item.title} <span className="muted">× {item.quantity}</span>
+                    </span>
+                    <span>{inr(item.line_subtotal + item.tax_amount)}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="order-card__foot">
+                <div className="order-card__totals">
+                  <div className="meta">
+                    <span className="meta__label">Customer</span>
+                    <strong>{order.customer_name}</strong>
+                  </div>
+                  <div className="meta">
+                    <span className="meta__label">Your payout</span>
+                    <strong>{inr(order.seller_payout)}</strong>
+                  </div>
+                  <div className="meta">
+                    <span className="meta__label">Platform fee</span>
+                    <strong className="muted">− {inr(order.seller_platform_fee)}</strong>
+                  </div>
+                </div>
+                <div className="order-card__actions">
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSlipOrder(order);
+                    }}
+                  >
+                    <Icon name="printer" size={15} /> Print slip
+                  </button>
+                  <span className="btn btn--ghost btn--sm">
+                    View details <Icon name="arrowRight" size={14} />
+                  </span>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      <OrderDrawer
+        order={selected}
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        view="seller"
+        canUpdate={selected?.fulfillment_by === 'seller'}
+        onUpdate={updateStatus}
+        updating={updating}
+        onPrint={() => setSlipOrder(selected)}
+        blockReason={
+          selected?.fulfillment_by === 'mechitrakar'
+            ? 'This order is fulfilled by Mechitrakar. Our team updates the status here and you will see it change.'
+            : ''
+        }
+      />
+
+      <TrackingSlipModal order={slipOrder} open={Boolean(slipOrder)} onClose={() => setSlipOrder(null)} />
+
+      <p className="muted tiny" style={{ marginTop: 16 }}>
+        Statuses available to you: {ORDER_STATUSES.filter((s) => s !== 'returned').map((s) => s).join(' · ')}
+      </p>
+    </div>
+  );
+}

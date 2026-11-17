@@ -1,0 +1,365 @@
+import { useEffect, useState } from 'react';
+import { api, assetUrl, formatDate, inr } from '../api.js';
+import { Badge, EmptyState, Field, Icon, Modal, Spinner, useToast } from '../components/UI.jsx';
+
+const SHOPIFY_FILTERS = [
+  { value: 'all', label: 'All listings' },
+  { value: 'unpublished', label: 'Not on Shopify' },
+  { value: 'published', label: 'On Shopify' },
+];
+
+export default function AdminProducts() {
+  const toast = useToast();
+  const [data, setData] = useState({ products: [], sellers: [] });
+  const [connection, setConnection] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [filters, setFilters] = useState({ search: '', seller: 'all', shopify: 'all' });
+  const [detail, setDetail] = useState(null);
+  const [publishing, setPublishing] = useState(null);
+
+  const load = async (next = filters) => {
+    setLoading(true);
+    try {
+      const query = new URLSearchParams({
+        search: next.search,
+        seller: next.seller,
+        shopify: next.shopify,
+      });
+      const [list, shopify] = await Promise.all([
+        api(`/admin/products?${query.toString()}`),
+        api('/admin/shopify').catch(() => null),
+      ]);
+      setData(list);
+      setConnection(shopify);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    // Typing in the search box should not fire a request per keystroke.
+    const timer = setTimeout(() => load(filters), 250);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters.search, filters.seller, filters.shopify]);
+
+  const configured = Boolean(connection?.configuration?.configured);
+  const products = data.products || [];
+
+  const publish = async (product) => {
+    setPublishing(product.id);
+    try {
+      const result = await api('/admin/shopify/push-products', {
+        method: 'POST',
+        body: { product_ids: [product.id], publish: true },
+      });
+      const row = result.results?.[0];
+      if (!row?.ok) throw new Error(row?.error || 'Shopify did not accept this product.');
+      if (row.published) {
+        toast.success(`“${product.title}” published to ${row.sales_channel || 'Shopify'}.`);
+      } else {
+        toast.info(
+          `“${product.title}” was saved on Shopify but not published to a sales channel${
+            row.warnings?.length ? `: ${row.warnings[0]}` : '.'
+          }`,
+        );
+      }
+      await load();
+      // The row now reflects the Shopify ids; a modal left open would show stale state.
+      setDetail((current) => (current && current.id === product.id ? null : current));
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setPublishing(null);
+    }
+  };
+
+  const updateFilter = (key) => (e) => setFilters((f) => ({ ...f, [key]: e.target.value }));
+
+  return (
+    <div className="page-fade">
+      <div className="page__head">
+        <div>
+          <h2>Seller products</h2>
+          <p>Every listing sellers have added. Review one, then publish it to your Shopify sales channel.</p>
+        </div>
+        <div className="page__actions">
+          <button type="button" className="btn btn--ghost" onClick={() => load()} disabled={loading}>
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card__body">
+          <div className="form-grid">
+            <Field label="Search" htmlFor="product_search">
+              <input
+                id="product_search"
+                className="input"
+                value={filters.search}
+                onChange={updateFilter('search')}
+                placeholder="Title, SKU or brand"
+              />
+            </Field>
+            <Field label="Seller" htmlFor="product_seller">
+              <select id="product_seller" className="input" value={filters.seller} onChange={updateFilter('seller')}>
+                <option value="all">All sellers</option>
+                {(data.sellers || []).map((seller) => (
+                  <option key={seller.id} value={seller.id}>
+                    {seller.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Shopify" htmlFor="product_shopify">
+              <select id="product_shopify" className="input" value={filters.shopify} onChange={updateFilter('shopify')}>
+                {SHOPIFY_FILTERS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+
+          {!configured ? (
+            <div className="alert alert--warn">
+              <Icon name="info" size={17} />
+              <p>
+                Shopify is not configured for this environment, so publishing is disabled. Add{' '}
+                <code>SHOPIFY_SHOP_DOMAIN</code> and <code>SHOPIFY_ACCESS_TOKEN</code> to the backend{' '}
+                <code>.env</code> to enable it.
+              </p>
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card__head">
+          <div>
+            <h3>Catalogue</h3>
+            <p>{products.length} listing(s) match these filters.</p>
+          </div>
+        </div>
+        {loading && !products.length ? (
+          <Spinner label="Loading products…" />
+        ) : products.length === 0 ? (
+          <EmptyState
+            icon="box"
+            title="No products match"
+            text="Clear the filters or wait for sellers to add products."
+          />
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Seller</th>
+                  <th>Status</th>
+                  <th className="table__num">Price</th>
+                  <th className="table__num">Stock</th>
+                  <th>Shopify</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {products.map((product) => (
+                  <tr key={product.id}>
+                    <td>
+                      <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+                        {product.image_url ? (
+                          <img className="thumb" src={assetUrl(product.image_url)} alt="" loading="lazy" />
+                        ) : (
+                          <span className="thumb thumb--empty">
+                            <Icon name="box" size={16} />
+                          </span>
+                        )}
+                        <div>
+                          <strong>{product.title}</strong>
+                          <div className="tiny muted">
+                            SKU {product.sku}
+                            {product.category_name ? ` · ${product.category_name}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      {product.seller_name || '—'}
+                      <div className="tiny muted">{product.seller_email}</div>
+                    </td>
+                    <td>
+                      <Badge status={product.status} />
+                    </td>
+                    <td className="table__num">{inr(product.price)}</td>
+                    <td className="table__num">{product.stock}</td>
+                    <td>
+                      {product.shopify_product_id ? (
+                        <>
+                          <span className="badge badge--shopify">On Shopify</span>
+                          <div className="tiny muted">
+                            {product.shopify_synced_at ? formatDate(product.shopify_synced_at) : 'pushed'}
+                          </div>
+                        </>
+                      ) : (
+                        <span className="badge badge--pending">Not published</span>
+                      )}
+                    </td>
+                    <td>
+                      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn--outline btn--sm"
+                          onClick={() => setDetail(product)}
+                        >
+                          View details
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--primary btn--sm"
+                          disabled={!configured || publishing === product.id}
+                          onClick={() => publish(product)}
+                        >
+                          {publishing === product.id
+                            ? 'Publishing…'
+                            : product.shopify_product_id
+                              ? 'Update on Shopify'
+                              : 'Publish to Shopify'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <Modal
+        open={Boolean(detail)}
+        onClose={() => setDetail(null)}
+        title={detail?.title || 'Product details'}
+        subtitle={detail ? `Sold by ${detail.seller_name || 'a seller'} · SKU ${detail.sku}` : ''}
+        footer={
+          <>
+            <button type="button" className="btn btn--ghost" onClick={() => setDetail(null)}>
+              Close
+            </button>
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={!configured || publishing === detail?.id}
+              onClick={() => publish(detail)}
+            >
+              {publishing === detail?.id
+                ? 'Publishing…'
+                : detail?.shopify_product_id
+                  ? 'Update on Shopify'
+                  : 'Publish to Shopify'}
+            </button>
+          </>
+        }
+      >
+        {detail ? (
+          <div className="stack">
+            {(detail.images || []).length ? (
+              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                {detail.images.map((url, index) => (
+                  <img
+                    key={url}
+                    src={assetUrl(url)}
+                    alt={`Product image ${index + 1}`}
+                    style={{ width: 88, height: 88, objectFit: 'cover', borderRadius: 8 }}
+                  />
+                ))}
+              </div>
+            ) : (
+              <p className="small muted">This product has no images yet.</p>
+            )}
+
+            <div className="form-grid">
+              <div>
+                <div className="tiny muted">Category</div>
+                <strong>{detail.category_name || '—'}</strong>
+              </div>
+              <div>
+                <div className="tiny muted">Brand / vendor</div>
+                <strong>{detail.vendor || '—'}</strong>
+              </div>
+              <div>
+                <div className="tiny muted">Price</div>
+                <strong>{inr(detail.price)}</strong>
+              </div>
+              <div>
+                <div className="tiny muted">Compare at</div>
+                <strong>{detail.compare_at_price ? inr(detail.compare_at_price) : '—'}</strong>
+              </div>
+              <div>
+                <div className="tiny muted">Stock</div>
+                <strong>{detail.stock}</strong>
+              </div>
+              <div>
+                <div className="tiny muted">GST</div>
+                <strong>{detail.gst_rate}%</strong>
+              </div>
+              <div>
+                <div className="tiny muted">Seller</div>
+                <strong>{detail.seller_name || '—'}</strong>
+                <div className="tiny muted">{detail.seller_email}</div>
+              </div>
+              <div>
+                <div className="tiny muted">Listing status</div>
+                <Badge status={detail.status} />
+              </div>
+            </div>
+
+            {detail.description ? (
+              <div>
+                <div className="tiny muted">Description</div>
+                <p className="small">{detail.description}</p>
+              </div>
+            ) : null}
+
+            <div className="alert alert--info">
+              <Icon name="spark" size={17} />
+              {detail.shopify_product_id ? (
+                <p>
+                  On Shopify since {detail.shopify_synced_at ? formatDate(detail.shopify_synced_at) : 'the last push'}.
+                  {connection?.configuration?.shop_domain ? (
+                    <>
+                      {' '}
+                      <a
+                        href={`https://${connection.configuration.shop_domain}/admin/products/${String(
+                          detail.shopify_product_id,
+                        )
+                          .split('/')
+                          .pop()}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Open in Shopify
+                      </a>
+                    </>
+                  ) : null}
+                  {detail.shopify_last_error ? (
+                    <span className="tiny"> Last error: {detail.shopify_last_error}</span>
+                  ) : null}
+                </p>
+              ) : (
+                <p>
+                  Not on Shopify yet. Publishing creates the product, its variants and gallery, then publishes it to{' '}
+                  <strong>{connection?.connection?.sales_channel || 'Online Store'}</strong>.
+                </p>
+              )}
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+    </div>
+  );
+}

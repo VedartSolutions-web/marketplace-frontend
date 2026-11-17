@@ -1,0 +1,231 @@
+import { useEffect, useState } from 'react';
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../auth.jsx';
+import { Icon, Modal, Spinner } from './UI.jsx';
+
+const SELLER_NAV = [
+  { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
+  { to: '/products', label: 'Products', icon: 'box' },
+  { to: '/orders', label: 'Orders', icon: 'orders' },
+  { to: '/payouts', label: 'Payouts', icon: 'wallet' },
+  { to: '/settings', label: 'Settings', icon: 'settings' },
+];
+
+const ADMIN_NAV = [
+  { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
+  { to: '/admin/products', label: 'Seller products', icon: 'box' },
+  { to: '/admin/orders', label: 'All orders', icon: 'orders' },
+  { to: '/admin/sellers', label: 'Sellers', icon: 'store' },
+  { to: '/admin/payouts', label: 'Payouts', icon: 'wallet' },
+  { to: '/admin/settings', label: 'Marketplace settings', icon: 'settings' },
+];
+
+const GATED_PREFIXES = ['/products', '/orders', '/payouts'];
+
+const TITLES = {
+  '/dashboard': ['Dashboard', 'Everything happening in your store today.'],
+  '/profile': ['Seller profile', 'Five quick steps to start selling.'],
+  '/products': ['Products', 'Your catalogue, pricing and stock.'],
+  '/products/new': ['Add product', 'List a new product in a few steps.'],
+  '/products/bulk': ['Bulk upload', 'Import products from a Shopify CSV.'],
+  '/orders': ['Orders', 'Every order that includes your products.'],
+  '/payouts': ['Payouts', 'What you have earned and what is on the way.'],
+  '/settings': ['Settings', 'Store profile and account details.'],
+  '/admin/products': ['Seller products', 'Review every seller listing and publish it to Shopify.'],
+  '/admin/orders': ['All orders', 'Marketplace-wide order control.'],
+  '/admin/sellers': ['Sellers', 'Onboarding and performance of every seller.'],
+  '/admin/payouts': ['Seller payouts', 'Release earnings to sellers.'],
+  '/admin/shopify': ['Shopify', 'Connect your store and sync products and orders.'],
+  '/admin/settings': ['Marketplace settings', 'Fees and shipping rules.'],
+};
+
+function pageMeta(pathname) {
+  if (TITLES[pathname]) return TITLES[pathname];
+  if (pathname.startsWith('/products/')) return TITLES['/products'];
+  return ['Seller Central', ''];
+}
+
+export default function Layout() {
+  const { user, loading, profileComplete, isAdmin, logout } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [navOpen, setNavOpen] = useState(false);
+  const [gateOpen, setGateOpen] = useState(false);
+
+  useEffect(() => {
+    setNavOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    document.body.classList.toggle('no-scroll', navOpen);
+    return () => document.body.classList.remove('no-scroll');
+  }, [navOpen]);
+
+  if (loading) {
+    return (
+      <div className="boot">
+        <Spinner label="Loading your workspace…" />
+      </div>
+    );
+  }
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+
+  const nav = isAdmin ? ADMIN_NAV : SELLER_NAV;
+  const [title, subtitle] = pageMeta(location.pathname);
+  const needsProfile = !isAdmin && !profileComplete;
+
+  const go = (to) => {
+    if (needsProfile && GATED_PREFIXES.some((p) => to.startsWith(p))) {
+      setNavOpen(false);
+      setGateOpen(true);
+      return;
+    }
+    setNavOpen(false);
+    navigate(to);
+  };
+
+  const initials = (user.name || user.email)
+    .split(' ')
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+
+  return (
+    <div className="app-shell">
+      {navOpen ? <button type="button" className="nav-backdrop" onClick={() => setNavOpen(false)} aria-label="Close menu" /> : null}
+
+      <aside className={`sidebar ${navOpen ? 'sidebar--open' : ''}`}>
+        <div className="sidebar__brand">
+          <span className="brand-mark">
+            <Icon name="store" size={20} />
+          </span>
+          <div>
+            <strong>MECHITRAKAR</strong>
+            <span>{isAdmin ? 'Marketplace admin' : 'Seller Central'}</span>
+          </div>
+          <button type="button" className="icon-btn sidebar__close" onClick={() => setNavOpen(false)} aria-label="Close menu">
+            <Icon name="close" size={20} />
+          </button>
+        </div>
+
+        <nav className="nav" aria-label="Main navigation">
+          <span className="nav__section">Workspace</span>
+          {nav.map((item) => (
+            <button
+              key={item.to}
+              type="button"
+              className={`nav__item ${location.pathname === item.to ? 'nav__item--active' : ''}`}
+              onClick={() => go(item.to)}
+              aria-current={location.pathname === item.to ? 'page' : undefined}
+            >
+              <Icon name={item.icon} size={19} />
+              <span>{item.label}</span>
+              {needsProfile && GATED_PREFIXES.some((p) => item.to.startsWith(p)) ? (
+                <Icon name="lock" size={14} className="nav__lock" />
+              ) : null}
+            </button>
+          ))}
+        </nav>
+
+        {needsProfile ? (
+          <div className="sidebar__note">
+            <Icon name="alert" size={16} />
+            <p>Complete your profile to unlock products, orders and payouts.</p>
+            <button type="button" className="btn btn--primary btn--sm btn--block" onClick={() => navigate('/profile')}>
+              Complete profile
+            </button>
+          </div>
+        ) : null}
+
+        <div className="sidebar__foot">
+          <div className="user-chip">
+            <span className="avatar">{initials}</span>
+            <div className="user-chip__text">
+              <strong>{user.name}</strong>
+              <span>{isAdmin ? 'Administrator' : 'Seller'}</span>
+            </div>
+            <button
+              type="button"
+              className="icon-btn icon-btn--invert"
+              title="Sign out"
+              aria-label="Sign out"
+              onClick={() => {
+                logout();
+                navigate('/login');
+              }}
+            >
+              <Icon name="logout" size={18} />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div className="main">
+        <header className="topbar">
+          <button type="button" className="icon-btn topbar__menu" onClick={() => setNavOpen(true)} aria-label="Open menu">
+            <Icon name="menu" size={22} />
+          </button>
+          <div className="topbar__title">
+            <h1>{title}</h1>
+            {subtitle ? <p>{subtitle}</p> : null}
+          </div>
+          <div className="topbar__right">
+            <span className="topbar__shop">shop.mechitrakar.com</span>
+            <span className="avatar avatar--sm">{initials}</span>
+          </div>
+        </header>
+
+        <main className="page">
+          <Outlet />
+        </main>
+      </div>
+
+      <Modal
+        open={gateOpen}
+        onClose={() => setGateOpen(false)}
+        size="sm"
+        title="Complete your profile first"
+        subtitle="Products, orders and payouts unlock as soon as your seller profile is complete."
+        footer={
+          <>
+            <button type="button" className="btn btn--ghost" onClick={() => setGateOpen(false)}>
+              Maybe later
+            </button>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => {
+                setGateOpen(false);
+                navigate('/profile');
+              }}
+            >
+              Complete profile
+              <Icon name="arrowRight" size={16} />
+            </button>
+          </>
+        }
+      >
+        <div className="gate">
+          <span className="gate__icon">
+            <Icon name="shield" size={26} />
+          </span>
+          <ul className="gate__list">
+            <li>
+              <Icon name="checkCircle" size={16} /> Business &amp; seller information
+            </li>
+            <li>
+              <Icon name="checkCircle" size={16} /> Shipping and pickup preferences
+            </li>
+            <li>
+              <Icon name="checkCircle" size={16} /> Bank details for payouts
+            </li>
+            <li>
+              <Icon name="checkCircle" size={16} /> Category wise default GST rates
+            </li>
+          </ul>
+        </div>
+      </Modal>
+    </div>
+  );
+}

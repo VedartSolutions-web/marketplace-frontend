@@ -1,0 +1,116 @@
+const TOKEN_KEY = 'mechitrakar.token';
+
+// Empty in development (Vite proxies /api). Set VITE_API_URL when the built
+// frontend is hosted on a different origin from the API.
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+
+export function getToken() {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setToken(token) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+export class ApiError extends Error {
+  constructor(message, code = 'ERROR', status = 0, details = null) {
+    super(message);
+    this.code = code;
+    this.status = status;
+    this.details = details;
+  }
+}
+
+// Product images are stored as `/uploads/...` paths. When the API lives on a
+// different origin (VITE_API_URL is set) the browser has to ask that origin for
+// the file, otherwise the request hits the frontend host and 404s.
+export function assetUrl(url) {
+  if (!url) return '';
+  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  return `${API_BASE}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
+export async function api(path, { method = 'GET', body, signal } = {}) {
+  const headers = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/api${path}`, {
+      method,
+      headers,
+      signal,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    throw new ApiError('Could not reach the server. Please check your connection.', 'NETWORK', 0);
+  }
+
+  const isJson = (res.headers.get('content-type') || '').includes('application/json');
+  const payload = isJson ? await res.json().catch(() => ({})) : {};
+
+  if (!res.ok) {
+    if (res.status === 401 && ['BAD_TOKEN', 'NO_TOKEN', 'NO_USER'].includes(payload.code)) {
+      setToken(null);
+    }
+    throw new ApiError(
+      payload.error || `Request failed (${res.status}).`,
+      payload.code || 'ERROR',
+      res.status,
+      payload.details || null,
+    );
+  }
+  return payload;
+}
+
+export const inr = (value, { decimals = 0 } = {}) => {
+  const n = Number(value || 0);
+  return `₹${n.toLocaleString('en-IN', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals || 2,
+  })}`;
+};
+
+export const formatDate = (value) => {
+  if (!value) return '—';
+  return new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+export const formatDateTime = (value) => {
+  if (!value) return '—';
+  return new Date(value).toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
+
+export const titleCase = (value) =>
+  String(value || '')
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+
+export const ORDER_STATUSES = [
+  'pending',
+  'confirmed',
+  'processing',
+  'packed',
+  'shipped',
+  'delivered',
+  'cancelled',
+  'returned',
+];

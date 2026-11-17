@@ -1,0 +1,629 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../auth.jsx';
+import { api, ApiError } from '../api.js';
+import { Field, Icon, Modal, Spinner, Stepper, useToast } from '../components/UI.jsx';
+
+const STEPS = [
+  { key: 'business', label: 'Business info' },
+  { key: 'seller', label: 'Seller info' },
+  { key: 'shipping', label: 'Shipping & pickup' },
+  { key: 'bank', label: 'Bank details' },
+  { key: 'gst', label: 'Default GST' },
+];
+
+const STATES = [
+  'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Delhi', 'Goa', 'Gujarat',
+  'Haryana', 'Himachal Pradesh', 'Jammu & Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh',
+  'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab',
+  'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
+];
+
+const BUSINESS_TYPES = ['Proprietorship', 'Partnership', 'LLP', 'Private Limited', 'Public Limited', 'HUF'];
+
+const ALL_FIELDS = [
+  'business_name', 'business_type', 'gstin', 'pan', 'business_address', 'business_city',
+  'business_state', 'business_pincode', 'seller_name', 'seller_phone', 'seller_alt_phone',
+  'seller_designation', 'shipping_mode', 'pickup_contact_name', 'pickup_address', 'pickup_city',
+  'pickup_state', 'pickup_pincode', 'pickup_phone', 'bank_account_name', 'bank_account_number',
+  'bank_ifsc', 'bank_name', 'bank_upi',
+];
+
+const STEP_FIELDS = {
+  business: ['business_name', 'business_type', 'gstin', 'pan', 'business_address', 'business_city', 'business_state', 'business_pincode'],
+  seller: ['seller_name', 'seller_phone', 'seller_alt_phone', 'seller_designation'],
+  shipping: ['shipping_mode', 'pickup_contact_name', 'pickup_address', 'pickup_city', 'pickup_state', 'pickup_pincode', 'pickup_phone'],
+  bank: ['bank_account_name', 'bank_account_number', 'bank_ifsc', 'bank_name', 'bank_upi'],
+  gst: [],
+};
+
+const REQUIRED = {
+  business: ['business_name', 'business_type', 'gstin', 'business_address', 'business_city', 'business_state', 'business_pincode'],
+  seller: ['seller_name', 'seller_phone'],
+  shipping: ['pickup_address', 'pickup_city', 'pickup_state', 'pickup_pincode', 'pickup_phone'],
+  bank: ['bank_account_name', 'bank_account_number', 'bank_ifsc'],
+  gst: [],
+};
+
+const LABELS = {
+  business_name: 'business name',
+  business_type: 'business type',
+  gstin: 'GSTIN',
+  business_address: 'registered address',
+  business_city: 'city',
+  business_state: 'state',
+  business_pincode: 'PIN code',
+  seller_name: 'seller name',
+  seller_phone: 'phone number',
+  pickup_address: 'pickup address',
+  pickup_city: 'pickup city',
+  pickup_state: 'pickup state',
+  pickup_pincode: 'pickup PIN code',
+  pickup_phone: 'pickup phone',
+  bank_account_name: 'account holder name',
+  bank_account_number: 'account number',
+  bank_ifsc: 'IFSC code',
+};
+
+const emptyForm = () => {
+  const f = {};
+  for (const key of ALL_FIELDS) f[key] = '';
+  f.shipping_mode = 'seller';
+  f.gst_defaults = {};
+  return f;
+};
+
+function validateStep(stepKey, form) {
+  const errors = {};
+  for (const key of REQUIRED[stepKey]) {
+    if (!String(form[key] || '').trim()) errors[key] = `Enter your ${LABELS[key] || key}.`;
+  }
+  if (stepKey === 'business') {
+    if (form.gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(form.gstin.toUpperCase())) {
+      errors.gstin = 'GSTIN must be 15 characters, e.g. 27ABCDE1234F1Z5.';
+    }
+    if (form.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(form.pan.toUpperCase())) {
+      errors.pan = 'PAN must be 10 characters, e.g. ABCDE1234F.';
+    }
+    if (form.business_pincode && !/^[1-9][0-9]{5}$/.test(form.business_pincode)) {
+      errors.business_pincode = 'Enter a valid 6 digit PIN code.';
+    }
+  }
+  if (stepKey === 'seller' || stepKey === 'shipping') {
+    const phoneKey = stepKey === 'seller' ? 'seller_phone' : 'pickup_phone';
+    if (form[phoneKey] && !/^(\+?91)?[6-9][0-9]{9}$/.test(form[phoneKey].replace(/[\s-]/g, ''))) {
+      errors[phoneKey] = 'Enter a valid 10 digit Indian mobile number.';
+    }
+    if (stepKey === 'shipping' && form.pickup_pincode && !/^[1-9][0-9]{5}$/.test(form.pickup_pincode)) {
+      errors.pickup_pincode = 'Enter a valid 6 digit PIN code.';
+    }
+  }
+  if (stepKey === 'bank' && form.bank_ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(form.bank_ifsc.toUpperCase())) {
+    errors.bank_ifsc = 'IFSC must be 11 characters, e.g. HDFC0001234.';
+  }
+  return errors;
+}
+
+export default function ProfileWizard() {
+  const { user, profile: authProfile, updateProfileState, refresh } = useAuth();
+  const navigate = useNavigate();
+  const toast = useToast();
+
+  const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState(authProfile);
+  const [categories, setCategories] = useState([]);
+  const [form, setForm] = useState(emptyForm);
+  const [step, setStep] = useState(0);
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [completionOpen, setCompletionOpen] = useState(false);
+  const [kitClaiming, setKitClaiming] = useState(false);
+  const [kitClaimed, setKitClaimed] = useState(false);
+  const [sameAsBusiness, setSameAsBusiness] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([api('/seller/profile'), api('/categories')])
+      .then(([profileData, categoryData]) => {
+        if (cancelled) return;
+        const p = profileData.profile;
+        setProfile(p);
+        setCategories(categoryData.categories);
+        setKitClaimed(Boolean(p.packing_kit_requested));
+        const next = emptyForm();
+        for (const key of ALL_FIELDS) {
+          if (p[key] !== null && p[key] !== undefined) next[key] = String(p[key]);
+        }
+        next.shipping_mode = p.shipping_mode || 'seller';
+        const defaults = {};
+        for (const c of categoryData.categories) {
+          const stored = p.gst_defaults?.[String(c.id)];
+          defaults[String(c.id)] = stored !== undefined && stored !== null ? Number(stored) : Number(c.gst_rate);
+        }
+        next.gst_defaults = defaults;
+        setForm(next);
+        setSameAsBusiness(
+          Boolean(p.pickup_address) && p.pickup_address === p.business_address && p.pickup_city === p.business_city,
+        );
+      })
+      .catch((err) => toast.error(err.message))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [toast]);
+
+  const isComplete = profile?.status === 'complete';
+  const currentKey = STEPS[step].key;
+  const progress = useMemo(() => Math.round(((step + 1) / STEPS.length) * 100), [step]);
+
+  const set = (key) => (e) => {
+    const value = e.target ? e.target.value : e;
+    setForm((f) => ({ ...f, [key]: value }));
+    setErrors((prev) => ({ ...prev, [key]: undefined }));
+  };
+
+  const applyBusinessToPickup = () => {
+    setForm((f) => ({
+      ...f,
+      pickup_contact_name: f.seller_name,
+      pickup_address: f.business_address,
+      pickup_city: f.business_city,
+      pickup_state: f.business_state,
+      pickup_pincode: f.business_pincode,
+      pickup_phone: f.seller_phone,
+    }));
+  };
+
+  const persist = async (complete) => {
+    const payload = {};
+    if (complete) {
+      Object.assign(payload, {
+        ...form,
+        gstin: form.gstin.toUpperCase(),
+        pan: form.pan ? form.pan.toUpperCase() : '',
+        bank_ifsc: form.bank_ifsc.toUpperCase(),
+      });
+      payload.complete = true;
+    } else {
+      for (const key of STEP_FIELDS[currentKey]) payload[key] = form[key];
+      if (currentKey === 'business') {
+        payload.gstin = form.gstin.toUpperCase();
+        payload.pan = form.pan ? form.pan.toUpperCase() : '';
+      }
+      if (currentKey === 'bank') payload.bank_ifsc = form.bank_ifsc.toUpperCase();
+      if (currentKey === 'gst') payload.gst_defaults = form.gst_defaults;
+    }
+
+    const data = await api('/seller/profile', { method: 'PUT', body: payload });
+    setProfile(data.profile);
+    updateProfileState(data.profile);
+    return data;
+  };
+
+  const next = async () => {
+    const stepErrors = validateStep(currentKey, form);
+    if (Object.keys(stepErrors).length) {
+      setErrors(stepErrors);
+      toast.error('Please fix the highlighted fields.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const data = await persist(false);
+      if (data.justCompleted) {
+        setCompletionOpen(true);
+      } else if (step < STEPS.length - 1) {
+        setStep((s) => s + 1);
+        setErrors({});
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      if (currentKey === 'gst' || step === STEPS.length - 1) {
+        if (profile?.status === 'complete' || data.profile?.status === 'complete') {
+          setCompletionOpen(true);
+        }
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.details?.labels) {
+        toast.error(`Please complete: ${err.details.labels.join(', ')}.`);
+      } else {
+        toast.error(err.message);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const finish = async () => {
+    setSaving(true);
+    try {
+      const data = await persist(true);
+      setProfile(data.profile);
+      updateProfileState(data.profile);
+      setCompletionOpen(true);
+      await refresh().catch(() => {});
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const back = () => {
+    setErrors({});
+    if (step === 0) navigate(-1);
+    else setStep((s) => s - 1);
+  };
+
+  const claimKit = async () => {
+    setKitClaiming(true);
+    try {
+      const data = await api('/seller/packing-kit', { method: 'POST' });
+      setKitClaimed(true);
+      setProfile((p) => ({ ...p, packing_kit_requested: true }));
+      updateProfileState(data.profile);
+      toast.success('Packing kit requested. It ships within 3–5 working days.');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setKitClaiming(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="card">
+        <Spinner label="Loading your profile…" />
+      </div>
+    );
+  }
+
+  const isLast = step === STEPS.length - 1;
+
+  return (
+    <div className="page-fade">
+      <div className="page__head">
+        <div>
+          <h2>{isComplete ? 'Seller profile' : 'Complete your seller profile'}</h2>
+          <p>
+            {isComplete
+              ? 'Keep your business, pickup and payout details up to date.'
+              : 'Five short steps so we can verify your business and pay you on time.'}
+          </p>
+        </div>
+        {isComplete ? <span className="badge badge--complete">Profile complete</span> : null}
+      </div>
+
+      <div className="wizard">
+        <div className="card">
+          <div className="card__body" style={{ paddingBottom: 14 }}>
+            <Stepper steps={STEPS} current={step} />
+            <div className="progress">
+              <div className="progress__bar" style={{ width: `${progress}%` }} />
+            </div>
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="wizard__body">
+            <h3 className="wizard__step-title">{STEPS[step].label}</h3>
+            <p className="wizard__step-sub">{STEP_SUBTITLES[currentKey]}</p>
+
+            {currentKey === 'business' ? (
+              <div className="form-grid">
+                <Field
+                  label="Business name"
+                  htmlFor="business_name"
+                  required
+                  error={errors.business_name}
+                  tooltip="The name printed on your GST certificate. Buyers see this as your store name."
+                  className="field--full"
+                >
+                  <input id="business_name" className="input" value={form.business_name} onChange={set('business_name')} placeholder="Sharma Tools & Hardware" />
+                </Field>
+
+                <Field label="Business type" htmlFor="business_type" required error={errors.business_type} tooltip="Your legal entity type. Choose Proprietorship if you sell as an individual.">
+                  <select id="business_type" className="input" value={form.business_type} onChange={set('business_type')}>
+                    <option value="">Select business type</option>
+                    {BUSINESS_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </Field>
+
+                <Field
+                  label="GSTIN"
+                  htmlFor="gstin"
+                  required
+                  error={errors.gstin}
+                  tooltip="15 character GST identification number. Invoices carry this number, so it must match your GST registration."
+                >
+                  <input id="gstin" className="input" value={form.gstin} onChange={set('gstin')} placeholder="27ABCDE1234F1Z5" maxLength={15} style={{ textTransform: 'uppercase' }} />
+                </Field>
+
+                <Field label="PAN" htmlFor="pan" error={errors.pan} tooltip="10 character company or proprietor PAN. Used for KYC and payout verification.">
+                  <input id="pan" className="input" value={form.pan} onChange={set('pan')} placeholder="ABCDE1234F" maxLength={10} style={{ textTransform: 'uppercase' }} />
+                </Field>
+
+                <Field label="Registered address" htmlFor="business_address" required error={errors.business_address} tooltip="The address on your GST registration. Used on tax invoices." className="field--full">
+                  <textarea id="business_address" className="input" value={form.business_address} onChange={set('business_address')} placeholder="Shop 4, Bhosari Industrial Estate" />
+                </Field>
+
+                <Field label="City" htmlFor="business_city" required error={errors.business_city}>
+                  <input id="business_city" className="input" value={form.business_city} onChange={set('business_city')} placeholder="Pune" />
+                </Field>
+
+                <Field label="State" htmlFor="business_state" required error={errors.business_state} tooltip="Your state decides the place of supply and CGST/SGST split on invoices.">
+                  <select id="business_state" className="input" value={form.business_state} onChange={set('business_state')}>
+                    <option value="">Select state</option>
+                    {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </Field>
+
+                <Field label="PIN code" htmlFor="business_pincode" required error={errors.business_pincode}>
+                  <input id="business_pincode" className="input" value={form.business_pincode} onChange={set('business_pincode')} placeholder="411026" maxLength={6} inputMode="numeric" />
+                </Field>
+              </div>
+            ) : null}
+
+            {currentKey === 'seller' ? (
+              <div className="form-grid">
+                <Field label="Seller name" htmlFor="seller_name" required error={errors.seller_name} tooltip="The person buyers and our support team should contact about this store.">
+                  <input id="seller_name" className="input" value={form.seller_name} onChange={set('seller_name')} placeholder="Ravi Sharma" />
+                </Field>
+                <Field label="Designation" htmlFor="seller_designation" tooltip="Your role in the business, e.g. Owner or Store manager.">
+                  <input id="seller_designation" className="input" value={form.seller_designation} onChange={set('seller_designation')} placeholder="Owner" />
+                </Field>
+                <Field label="Mobile number" htmlFor="seller_phone" required error={errors.seller_phone} tooltip="Order alerts and pickup coordination use this number. Keep it reachable on working days.">
+                  <input id="seller_phone" className="input" value={form.seller_phone} onChange={set('seller_phone')} placeholder="9822011234" inputMode="tel" maxLength={13} />
+                </Field>
+                <Field label="Alternate number" htmlFor="seller_alt_phone" error={errors.seller_alt_phone} tooltip="Optional backup number for our logistics partner.">
+                  <input id="seller_alt_phone" className="input" value={form.seller_alt_phone} onChange={set('seller_alt_phone')} placeholder="020 2712 3344" inputMode="tel" maxLength={13} />
+                </Field>
+                <div className="field field--full">
+                  <div className="alert alert--info">
+                    <Icon name="info" size={17} />
+                    <p>Your login email is <strong>{user?.email}</strong>. Profile and payout notifications go to this address.</p>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {currentKey === 'shipping' ? (
+              <div className="stack">
+                <div className="field">
+                  <div className="field__label-row">
+                    <label>Who ships your orders?</label>
+                    <span className="tip">
+                      <button type="button" className="tip__btn" aria-label="About fulfilment options">
+                        <Icon name="info" size={15} />
+                      </button>
+                      <span className="tip__bubble">
+                        Seller shipping means you pack and dispatch. Mechitrakar shipping means we collect from your
+                        pickup address, pack and deliver — a shipping charge is added to the customer&apos;s order.
+                      </span>
+                    </span>
+                  </div>
+                  <div className="radio-grid">
+                    <label className={`radio-card ${form.shipping_mode === 'seller' ? 'radio-card--active' : ''}`}>
+                      <input type="radio" name="shipping_mode" value="seller" checked={form.shipping_mode === 'seller'} onChange={set('shipping_mode')} />
+                      <span>
+                        <strong>
+                          Seller shipping <span className="radio-card__badge">Default</span>
+                        </strong>
+                        <span className="radio-card__hint">You dispatch. No shipping charge to the buyer from us.</span>
+                      </span>
+                    </label>
+                    <label className={`radio-card ${form.shipping_mode === 'mechitrakar' ? 'radio-card--active' : ''}`}>
+                      <input type="radio" name="shipping_mode" value="mechitrakar" checked={form.shipping_mode === 'mechitrakar'} onChange={set('shipping_mode')} />
+                      <span>
+                        <strong>Mechitrakar shipping</strong>
+                        <span className="radio-card__hint">We pick up and ship. Shipping charges apply on orders.</span>
+                      </span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="row-between">
+                  <p className="section-title">Pickup address</p>
+                  <label className="check-row">
+                    <input
+                      type="checkbox"
+                      checked={sameAsBusiness}
+                      onChange={(e) => {
+                        setSameAsBusiness(e.target.checked);
+                        if (e.target.checked) applyBusinessToPickup();
+                      }}
+                    />
+                    <span>Same as registered business address</span>
+                  </label>
+                </div>
+
+                <div className="form-grid">
+                  <Field label="Pickup contact name" htmlFor="pickup_contact_name" tooltip="The person at the pickup location our courier should ask for.">
+                    <input id="pickup_contact_name" className="input" value={form.pickup_contact_name} onChange={set('pickup_contact_name')} placeholder="Ravi Sharma" />
+                  </Field>
+                  <Field label="Pickup phone" htmlFor="pickup_phone" required error={errors.pickup_phone} tooltip="Couriers call this number when they arrive for pickup.">
+                    <input id="pickup_phone" className="input" value={form.pickup_phone} onChange={set('pickup_phone')} placeholder="9822011234" inputMode="tel" maxLength={13} />
+                  </Field>
+                  <Field label="Pickup address" htmlFor="pickup_address" required error={errors.pickup_address} tooltip="Where stock physically lives. Couriers collect from here, so include a landmark." className="field--full">
+                    <textarea id="pickup_address" className="input" value={form.pickup_address} onChange={set('pickup_address')} placeholder="Shop 4, Bhosari Industrial Estate" />
+                  </Field>
+                  <Field label="City" htmlFor="pickup_city" required error={errors.pickup_city}>
+                    <input id="pickup_city" className="input" value={form.pickup_city} onChange={set('pickup_city')} placeholder="Pune" />
+                  </Field>
+                  <Field label="State" htmlFor="pickup_state" required error={errors.pickup_state}>
+                    <select id="pickup_state" className="input" value={form.pickup_state} onChange={set('pickup_state')}>
+                      <option value="">Select state</option>
+                      {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="PIN code" htmlFor="pickup_pincode" required error={errors.pickup_pincode}>
+                    <input id="pickup_pincode" className="input" value={form.pickup_pincode} onChange={set('pickup_pincode')} placeholder="411026" maxLength={6} inputMode="numeric" />
+                  </Field>
+                </div>
+              </div>
+            ) : null}
+
+            {currentKey === 'bank' ? (
+              <div className="form-grid">
+                <Field label="Account holder name" htmlFor="bank_account_name" required error={errors.bank_account_name} tooltip="Must match your business name or your own name exactly, otherwise the bank rejects the payout." className="field--full">
+                  <input id="bank_account_name" className="input" value={form.bank_account_name} onChange={set('bank_account_name')} placeholder="Sharma Tools & Hardware" />
+                </Field>
+                <Field label="Account number" htmlFor="bank_account_number" required error={errors.bank_account_number} tooltip="Current account preferred. Check it twice — payouts cannot be reversed.">
+                  <input id="bank_account_number" className="input" value={form.bank_account_number} onChange={set('bank_account_number')} placeholder="50100234567891" inputMode="numeric" />
+                </Field>
+                <Field label="IFSC code" htmlFor="bank_ifsc" required error={errors.bank_ifsc} tooltip="11 character branch code printed on your cheque book, e.g. HDFC0001234.">
+                  <input id="bank_ifsc" className="input" value={form.bank_ifsc} onChange={set('bank_ifsc')} placeholder="HDFC0001234" maxLength={11} style={{ textTransform: 'uppercase' }} />
+                </Field>
+                <Field label="Bank name" htmlFor="bank_name" tooltip="Helps our finance team trace a payout if you raise a query.">
+                  <input id="bank_name" className="input" value={form.bank_name} onChange={set('bank_name')} placeholder="HDFC Bank" />
+                </Field>
+                <Field label="UPI ID (optional)" htmlFor="bank_upi" tooltip="Optional. If provided, small instant payouts may be sent here.">
+                  <input id="bank_upi" className="input" value={form.bank_upi} onChange={set('bank_upi')} placeholder="store@okhdfcbank" />
+                </Field>
+                <div className="field field--full">
+                  <div className="alert alert--info">
+                    <Icon name="shield" size={17} />
+                    <p>Only the platform fee is deducted from your sale. We never charge shipping on seller-fulfilled orders or any hidden handling fee.</p>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {currentKey === 'gst' ? (
+              <div className="stack">
+                <div className="alert alert--info">
+                  <Icon name="percent" size={17} />
+                  <p>
+                    Set the default GST rate for each category. New products inherit this rate — you can always
+                    override it on an individual product.
+                  </p>
+                </div>
+                <div className="table-wrap" style={{ border: '1px solid var(--line)', borderRadius: 12 }}>
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Category</th>
+                        <th>Category GST rate</th>
+                        <th style={{ width: 190 }}>Your default rate</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {categories.map((c) => (
+                        <tr key={c.id}>
+                          <td><strong>{c.name}</strong></td>
+                          <td className="muted">{c.gst_rate}%</td>
+                          <td>
+                            <select
+                              className="input"
+                              value={form.gst_defaults[String(c.id)] ?? c.gst_rate}
+                              onChange={(e) =>
+                                setForm((f) => ({
+                                  ...f,
+                                  gst_defaults: { ...f.gst_defaults, [String(c.id)]: Number(e.target.value) },
+                                }))
+                              }
+                              aria-label={`Default GST for ${c.name}`}
+                            >
+                              {[0, 5, 12, 18, 28].map((r) => (
+                                <option key={r} value={r}>{r}%</option>
+                              ))}
+                            </select>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="form-note">
+                  Need a different rate for a specific product? Change it while adding that product.
+                </p>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="wizard__foot">
+            <button type="button" className="btn btn--ghost" onClick={back} disabled={saving}>
+              {step === 0 ? 'Back to dashboard' : 'Back'}
+            </button>
+            <div className="row-between" style={{ gap: 10 }}>
+              {!isLast ? (
+                <button type="button" className="btn btn--primary" onClick={next} disabled={saving}>
+                  {saving ? 'Saving…' : 'Save & continue'}
+                  <Icon name="arrowRight" size={16} />
+                </button>
+              ) : (
+                <button type="button" className="btn btn--primary" onClick={isComplete ? next : finish} disabled={saving}>
+                  {saving ? 'Saving…' : isComplete ? 'Save changes' : 'Complete registration'}
+                  <Icon name="check" size={16} />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <Modal
+        open={completionOpen}
+        onClose={() => {
+          setCompletionOpen(false);
+          navigate('/dashboard');
+        }}
+        title={isComplete ? 'Your store is ready' : 'Registration complete'}
+        subtitle="Your seller profile is verified. You can start listing products right away."
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => {
+                setCompletionOpen(false);
+                navigate('/dashboard');
+              }}
+            >
+              Go to dashboard
+            </button>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => {
+                setCompletionOpen(false);
+                navigate('/products/new');
+              }}
+            >
+              Add your first product
+              <Icon name="arrowRight" size={16} />
+            </button>
+          </>
+        }
+      >
+        <div className="kit">
+          <div className="kit__banner">
+            <span className="kit__icon"><Icon name="package" size={24} /></span>
+            <div>
+              <strong>Free seller packing kit</strong>
+              <p>A welcome gift on us — dispatched within 3–5 working days.</p>
+            </div>
+          </div>
+          <ul className="kit__list">
+            <li><Icon name="check" size={15} /> 2 rolls of branded Mechitrakar packing tape</li>
+            <li><Icon name="check" size={15} /> Bubble wrap and 25 poly mailers</li>
+            <li><Icon name="check" size={15} /> Thank-you cards to delight your first buyers</li>
+          </ul>
+          {kitClaimed ? (
+            <div className="kit__done">
+              <Icon name="checkCircle" size={17} /> Packing kit requested — we will ship it to your pickup address.
+            </div>
+          ) : null}
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+const STEP_SUBTITLES = {
+  business: 'Tell us who you are as a business. These details appear on your tax invoices.',
+  seller: 'How our team and your buyers can reach you.',
+  shipping: 'Choose how orders leave your store and where couriers should collect them.',
+  bank: 'Where should we send your earnings?',
+  gst: 'Set sensible defaults so product pricing stays compliant.',
+};
