@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { Icon, Modal, Spinner } from './UI.jsx';
+import logo from '../public/logo_tm.png'
 
 const SELLER_NAV = [
   { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
@@ -98,7 +99,12 @@ export default function Layout() {
       <aside className={`sidebar ${navOpen ? 'sidebar--open' : ''}`}>
         <div className="sidebar__brand">
           <span className="brand-mark">
-            <Icon name="store" size={20} />
+            <img
+              src={logo}
+              alt="Mechitrakar"
+              width={40}
+              height={40}
+            />
           </span>
           <div>
             <strong>MECHITRAKAR</strong>

@@ -213,12 +213,8 @@ export default function AdminSettings() {
                 <p className="tiny muted">{shopify?.synced_products || 0} seller product(s) linked</p>
               </div>
               <div className="sync-block">
-                <h4>New seller products</h4>
-                <p className="tiny muted">
-                  {shopify?.connection?.publish_seller_products
-                    ? 'Pushed to Shopify automatically'
-                    : 'Not automatic — push them from the Shopify screen'}
-                </p>
+                <h4>Publishing</h4>
+                <p className="tiny muted">Admin-approved — sellers cannot publish on their own</p>
               </div>
             </div>
 

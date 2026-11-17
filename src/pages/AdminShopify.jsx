@@ -27,7 +27,6 @@ export default function AdminShopify() {
     category_id: '',
     sales_channel: '',
     auto_import_orders: true,
-    publish_seller_products: false,
   });
   const [importLimit, setImportLimit] = useState('50');
   const [orderLimit, setOrderLimit] = useState('25');
@@ -51,7 +50,6 @@ export default function AdminShopify() {
       category_id: connection.category_id ? String(connection.category_id) : '',
       sales_channel: connection.sales_channel || '',
       auto_import_orders: connection.auto_import_orders !== false,
-      publish_seller_products: Boolean(connection.publish_seller_products),
     });
 
     if (shopify.configuration?.configured) {
@@ -101,7 +99,6 @@ export default function AdminShopify() {
           category_id: options.category_id || null,
           sales_channel: options.sales_channel || null,
           auto_import_orders: options.auto_import_orders,
-          publish_seller_products: options.publish_seller_products,
         },
       });
       toast.success('Shopify options saved.');
@@ -335,20 +332,13 @@ export default function AdminShopify() {
               </span>
             </label>
 
-            <label className="check-row">
-              <input
-                type="checkbox"
-                checked={options.publish_seller_products}
-                onChange={setOption('publish_seller_products')}
-              />
-              <span>
-                <strong>Send seller-added products to the Shopify sales channel</strong>
-                <small>
-                  When a seller adds a product, it is created in Shopify and published to the sales channel above.
-                  A Shopify failure never blocks saving the product.
-                </small>
-              </span>
-            </label>
+            <div className="alert alert--info">
+              <Icon name="box" size={17} />
+              <p>
+                A seller's product is created in Shopify as an unpublished listing. Publishing it to the
+                sales channel above is an admin action, done from <strong>Seller products</strong>.
+              </p>
+            </div>
 
             <div className="alert alert--info">
               <Icon name="info" size={17} />
@@ -422,9 +412,9 @@ export default function AdminShopify() {
               <div className="sync-block">
                 <h4>Push products</h4>
                 <p className="tiny muted">
-                  Every seller's catalogue, in two directions: create products Shopify has not seen yet, or refresh
-                  the ones that changed in the marketplace (title, description, price, status, new images, and
-                  sales-channel publishing). 25 products per run.
+                  Create products Shopify has not seen yet, or refresh the ones that changed in the marketplace
+                  (title, description, price, status, new images). Updating linked products never changes which ones
+                  are live on a channel — publish those from <strong>Seller products</strong>. 25 per run.
                 </p>
                 <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                   <button

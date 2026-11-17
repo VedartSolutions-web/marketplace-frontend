@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
-import { api, inr } from '../api.js';
+import { api, assetUrl, inr } from '../api.js';
 import ProfileGate from '../components/ProfileGate.jsx';
 import { Badge, EmptyState, Icon, Modal, Spinner, useToast } from '../components/UI.jsx';
 
@@ -14,7 +14,6 @@ export default function Products() {
   const [status, setStatus] = useState('all');
   const [archiveTarget, setArchiveTarget] = useState(null);
   const [archiving, setArchiving] = useState(false);
-  const [pushingId, setPushingId] = useState(null);
 
   useEffect(() => {
     if (!profileComplete) return undefined;
@@ -44,38 +43,6 @@ export default function Products() {
       toast.error(err.message);
     } finally {
       setArchiving(false);
-    }
-  };
-
-  const pushToShopify = async (product) => {
-    setPushingId(product.id);
-    try {
-      const result = await api(`/shopify/products/${product.id}/push`, { method: 'POST', body: {} });
-      setProducts((list) =>
-        list.map((p) =>
-          p.id === product.id
-            ? {
-                ...p,
-                shopify_product_id: result.shopify_product_id,
-                shopify_variant_id: result.shopify_variant_id,
-                shopify_synced_at: result.synced_at,
-                shopify_last_error: null,
-              }
-            : p,
-        ),
-      );
-      if (result.published) {
-        toast.success(`“${product.title}” published to ${result.sales_channel || 'Shopify'}.`);
-      } else {
-        const reason = result.warnings?.[0];
-        toast.error(
-          `“${product.title}” was saved to Shopify but not published${reason ? `: ${reason}` : '.'}`,
-        );
-      }
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setPushingId(null);
     }
   };
 
@@ -171,7 +138,7 @@ export default function Products() {
                     <td>
                       <div className="table__product">
                         {product.image_url ? (
-                          <img className="thumb" src={product.image_url} alt="" loading="lazy" />
+                          <img className="thumb" src={assetUrl(product.image_url)} alt="" loading="lazy" />
                         ) : (
                           <span className="thumb thumb--empty">
                             <Icon name="box" size={18} />
@@ -207,15 +174,6 @@ export default function Products() {
                     </td>
                     <td>
                       <div className="row-actions">
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          title={product.shopify_synced_at ? 'Update on Shopify' : 'Push to Shopify'}
-                          onClick={() => pushToShopify(product)}
-                          disabled={pushingId === product.id}
-                        >
-                          <Icon name="upload" size={17} />
-                        </button>
                         <Link className="icon-btn" to={`/products/${product.id}/edit`} title="Edit">
                           <Icon name="edit" size={17} />
                         </Link>

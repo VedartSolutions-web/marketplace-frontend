@@ -16,6 +16,8 @@ export default defineConfig(({ mode }) => {
       allowedHosts: extraHosts,
       proxy: {
         '/api': { target: apiTarget, changeOrigin: true },
+        // Uploaded product images are served by the API, not Vite.
+        '/uploads': { target: apiTarget, changeOrigin: true },
       },
     },
     preview: {

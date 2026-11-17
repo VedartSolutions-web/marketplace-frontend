@@ -1,4 +1,5 @@
 import { Icon } from './UI.jsx';
+import logo from '../public/logo_tm.png'
 
 export default function AuthShell({ children }) {
   return (
@@ -6,7 +7,12 @@ export default function AuthShell({ children }) {
       <section className="auth__brand">
         <div className="auth__logo">
           <span className="brand-mark">
-            <Icon name="store" size={20} />
+            <img
+              src={logo}
+              alt="Mechitrakar"
+              width={40}
+              height={40}
+            />
           </span>
           MECHITRAKAR
         </div>

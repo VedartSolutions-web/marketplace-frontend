@@ -4,9 +4,23 @@ import { Badge, EmptyState, Field, Icon, Modal, Spinner, useToast } from '../com
 
 const SHOPIFY_FILTERS = [
   { value: 'all', label: 'All listings' },
-  { value: 'unpublished', label: 'Not on Shopify' },
-  { value: 'published', label: 'On Shopify' },
+  { value: 'waiting', label: 'Waiting to publish' },
+  { value: 'live', label: 'Live on channel' },
+  { value: 'none', label: 'Not on Shopify' },
 ];
+
+// Sellers create the Shopify product unpublished, so "on Shopify" alone says
+// nothing about whether buyers can see it.
+const shopifyState = (product) => {
+  if (!product.shopify_product_id) return 'none';
+  return product.shopify_published_at ? 'live' : 'waiting';
+};
+
+const publishLabel = (product) => {
+  const state = shopifyState(product);
+  if (state === 'none') return 'Publish to Shopify';
+  return state === 'live' ? 'Update on Shopify' : 'Publish to channel';
+};
 
 export default function AdminProducts() {
   const toast = useToast();
@@ -198,15 +212,23 @@ export default function AdminProducts() {
                     <td className="table__num">{inr(product.price)}</td>
                     <td className="table__num">{product.stock}</td>
                     <td>
-                      {product.shopify_product_id ? (
+                      {shopifyState(product) === 'live' ? (
                         <>
-                          <span className="badge badge--shopify">On Shopify</span>
+                          <span className="badge badge--shopify">Live on channel</span>
                           <div className="tiny muted">
-                            {product.shopify_synced_at ? formatDate(product.shopify_synced_at) : 'pushed'}
+                            since {formatDate(product.shopify_published_at)}
                           </div>
                         </>
+                      ) : shopifyState(product) === 'waiting' ? (
+                        <>
+                          <span className="badge badge--pending">Waiting to publish</span>
+                          <div className="tiny muted">in Shopify, not on the channel</div>
+                        </>
                       ) : (
-                        <span className="badge badge--pending">Not published</span>
+                        <>
+                          <span className="badge badge--draft">Not on Shopify</span>
+                          <div className="tiny muted">no store copy yet</div>
+                        </>
                       )}
                     </td>
                     <td>
@@ -224,11 +246,7 @@ export default function AdminProducts() {
                           disabled={!configured || publishing === product.id}
                           onClick={() => publish(product)}
                         >
-                          {publishing === product.id
-                            ? 'Publishing…'
-                            : product.shopify_product_id
-                              ? 'Update on Shopify'
-                              : 'Publish to Shopify'}
+                          {publishing === product.id ? 'Publishing…' : publishLabel(product)}
                         </button>
                       </div>
                     </td>
@@ -256,11 +274,7 @@ export default function AdminProducts() {
               disabled={!configured || publishing === detail?.id}
               onClick={() => publish(detail)}
             >
-              {publishing === detail?.id
-                ? 'Publishing…'
-                : detail?.shopify_product_id
-                  ? 'Update on Shopify'
-                  : 'Publish to Shopify'}
+              {publishing === detail?.id ? 'Publishing…' : publishLabel(detail || {})}
             </button>
           </>
         }
@@ -329,7 +343,10 @@ export default function AdminProducts() {
               <Icon name="spark" size={17} />
               {detail.shopify_product_id ? (
                 <p>
-                  On Shopify since {detail.shopify_synced_at ? formatDate(detail.shopify_synced_at) : 'the last push'}.
+                  {detail.shopify_published_at
+                    ? `Live on ${connection?.connection?.sales_channel || 'the sales channel'} since ${formatDate(detail.shopify_published_at)}.`
+                    : `In the Shopify admin, not published to ${connection?.connection?.sales_channel || 'a sales channel'} yet — press ${publishLabel(detail)} to make it live.`}
+                  {' '}Synced {detail.shopify_synced_at ? formatDate(detail.shopify_synced_at) : 'recently'}.
                   {connection?.configuration?.shop_domain ? (
                     <>
                       {' '}

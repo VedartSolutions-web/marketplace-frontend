@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
-import { api, inr } from '../api.js';
+import { api, assetUrl, inr } from '../api.js';
 import { Badge, Field, Icon, Spinner, Stepper, useToast } from '../components/UI.jsx';
 import { imageAcceptAttribute, prepareImageForUpload } from '../lib/image.js';
 
@@ -159,9 +159,11 @@ export default function ProductForm() {
           // `url` is what the catalogue stores; older upload responses only
           // carried `path`. Never push undefined — it fails the product save
           // with a confusing "must be uploaded files" error.
-          const url = result?.image?.url || result?.image?.path;
-          if (!url) throw new Error('The image was uploaded but no URL came back. Please try again.');
-          added.push(url);
+          // Store the relative `/uploads/...` path: it is what the catalogue
+          // accepts, and it stays valid whatever PUBLIC_API_URL is set to.
+          const stored = result?.image?.path || result?.image?.url;
+          if (!stored) throw new Error('The image was uploaded but no URL came back. Please try again.');
+          added.push(stored);
         } catch (err) {
           setImageError(batch.length > 1 ? `${file.name}: ${err.message}` : err.message);
         }
@@ -244,18 +246,22 @@ export default function ProductForm() {
         weight_grams: form.weight_grams === '' ? null : Number(form.weight_grams),
       };
       if (editing) {
-        await api(`/seller/products/${id}`, { method: 'PUT', body: payload });
-        toast.success('Product updated.');
+        const updated = await api(`/seller/products/${id}`, { method: 'PUT', body: payload });
+        if (updated.shopify?.ok) {
+          toast.success('Product updated and synced to Shopify.');
+        } else if (updated.shopify && !updated.shopify.ok) {
+          toast.info('Product updated. The Shopify sync failed — an admin can retry it from Seller products.');
+        } else {
+          toast.success('Product updated.');
+        }
       } else {
         const result = await api('/seller/products', { method: 'POST', body: payload });
-        if (result.shopify?.ok && result.shopify.published) {
-          toast.success(`Product added and published to ${result.shopify.sales_channel || 'Shopify'}.`);
-        } else if (result.shopify?.ok) {
-          toast.info('Product added. Shopify has not published it to a sales channel yet.');
+        if (result.shopify?.ok) {
+          toast.success('Product added and saved to Shopify. An admin publishes it to the sales channel.');
         } else if (result.shopify && !result.shopify.ok) {
-          toast.error(`Product added, but the Shopify push failed: ${result.shopify.error}`);
+          toast.info('Product added. The Shopify sync failed — an admin can retry it from Seller products.');
         } else {
-          toast.success('Product added to your catalogue.');
+          toast.success('Product added. An admin publishes it to Shopify.');
         }
       }
       navigate('/products');
@@ -407,7 +413,11 @@ export default function ProductForm() {
                           key={url}
                           className={`gallery__item ${index === 0 ? 'gallery__item--main' : ''}`}
                         >
-                          <img className="gallery__img" src={url} alt={`Product image ${index + 1}`} />
+                          <img
+                            className="gallery__img"
+                            src={assetUrl(url)}
+                            alt={`Product image ${index + 1}`}
+                          />
                           {index === 0 ? <figcaption className="gallery__badge">Main</figcaption> : null}
                           <div className="gallery__actions">
                             {index > 0 ? (
@@ -669,7 +679,7 @@ export default function ProductForm() {
               <Badge status={form.status} />
             </div>
             {form.images[0] ? (
-              <img className="preview-card__img" src={form.images[0]} alt="" />
+              <img className="preview-card__img" src={assetUrl(form.images[0])} alt="" />
             ) : (
               <div className="preview-card__img preview-card__img--empty">
                 <Icon name="box" size={34} />
