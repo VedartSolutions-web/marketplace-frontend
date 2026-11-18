@@ -19,21 +19,42 @@ export default function Orders() {
   const [slipOrder, setSlipOrder] = useState(null);
   const [updating, setUpdating] = useState(false);
 
+  const loadOrders = async ({ quiet = false } = {}) => {
+    if (!quiet) setLoading(true);
+    try {
+      const data = await api(
+        `/seller/orders?status=${encodeURIComponent(status)}&search=${encodeURIComponent(search)}`,
+      );
+      setOrders(data.orders);
+      // Keep an open drawer in step with the freshly fetched row.
+      setSelected((current) => (current ? data.orders.find((o) => o.id === current.id) || null : null));
+    } catch (err) {
+      if (!quiet) toast.error(err.message);
+    } finally {
+      if (!quiet) setLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (!profileComplete) return undefined;
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      setLoading(true);
-      api(`/seller/orders?status=${encodeURIComponent(status)}&search=${encodeURIComponent(search)}`)
-        .then((data) => !cancelled && setOrders(data.orders))
-        .catch((err) => toast.error(err.message))
-        .finally(() => !cancelled && setLoading(false));
-    }, 220);
+    const timer = setTimeout(() => loadOrders(), 220);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileComplete, status, search]);
+
+  // Shopify imports and admin status changes land out of band, so poll while the
+  // page is open (silently) and refresh as soon as the tab regains focus.
+  useEffect(() => {
+    if (!profileComplete) return undefined;
+    const interval = setInterval(() => loadOrders({ quiet: true }), 20000);
+    const onFocus = () => loadOrders({ quiet: true });
+    window.addEventListener('focus', onFocus);
     return () => {
-      cancelled = true;
-      clearTimeout(timer);
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
     };
-  }, [profileComplete, status, search, toast]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileComplete, status, search]);
 
   const updateStatus = async (nextStatus) => {
     if (!selected) return;
@@ -74,6 +95,9 @@ export default function Orders() {
           <span className="badge badge--seller-fulfil">
             {orders.filter((o) => o.fulfillment_by === 'seller').length} seller fulfilled
           </span>
+          <button type="button" className="btn btn--ghost" onClick={() => loadOrders()} disabled={loading}>
+            Refresh
+          </button>
         </div>
       </div>
 

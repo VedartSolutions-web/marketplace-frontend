@@ -12,8 +12,8 @@ export default function Products() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
-  const [archiveTarget, setArchiveTarget] = useState(null);
-  const [archiving, setArchiving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!profileComplete) return undefined;
@@ -31,18 +31,22 @@ export default function Products() {
     };
   }, [profileComplete, search, status, toast]);
 
-  const archive = async () => {
-    if (!archiveTarget) return;
-    setArchiving(true);
+  const removeProduct = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await api(`/seller/products/${archiveTarget.id}`, { method: 'DELETE' });
-      setProducts((list) => list.map((p) => (p.id === archiveTarget.id ? { ...p, status: 'archived' } : p)));
-      toast.success(`“${archiveTarget.title}” archived.`);
-      setArchiveTarget(null);
+      const result = await api(`/seller/products/${deleteTarget.id}`, { method: 'DELETE' });
+      setProducts((list) => list.filter((p) => p.id !== deleteTarget.id));
+      toast.success(
+        deleteTarget.shopify_product_id && result.shopify?.ok
+          ? `“${deleteTarget.title}” deleted from the marketplace and Shopify.`
+          : `“${deleteTarget.title}” deleted from the marketplace.`,
+      );
+      setDeleteTarget(null);
     } catch (err) {
       toast.error(err.message);
     } finally {
-      setArchiving(false);
+      setDeleting(false);
     }
   };
 
@@ -177,16 +181,14 @@ export default function Products() {
                         <Link className="icon-btn" to={`/products/${product.id}/edit`} title="Edit">
                           <Icon name="edit" size={17} />
                         </Link>
-                        {product.status !== 'archived' ? (
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            title="Archive"
-                            onClick={() => setArchiveTarget(product)}
-                          >
-                            <Icon name="trash" size={17} />
-                          </button>
-                        ) : null}
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title="Delete"
+                          onClick={() => setDeleteTarget(product)}
+                        >
+                          <Icon name="trash" size={17} />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -198,24 +200,26 @@ export default function Products() {
       </div>
 
       <Modal
-        open={Boolean(archiveTarget)}
-        onClose={() => setArchiveTarget(null)}
-        title="Archive this product?"
-        subtitle="Archived products stop selling but stay in your order history."
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete this product?"
+        subtitle="This removes the listing from the marketplace and from Shopify. It cannot be undone."
         size="sm"
         footer={
           <>
-            <button type="button" className="btn btn--ghost" onClick={() => setArchiveTarget(null)}>
+            <button type="button" className="btn btn--ghost" onClick={() => setDeleteTarget(null)}>
               Cancel
             </button>
-            <button type="button" className="btn btn--danger" onClick={archive} disabled={archiving}>
-              {archiving ? 'Archiving…' : 'Archive product'}
+            <button type="button" className="btn btn--danger" onClick={removeProduct} disabled={deleting}>
+              {deleting ? 'Deleting…' : 'Delete product'}
             </button>
           </>
         }
       >
         <p className="muted">
-          <strong>{archiveTarget?.title}</strong> (SKU {archiveTarget?.sku}) will be removed from the storefront.
+          <strong>{deleteTarget?.title}</strong> (SKU {deleteTarget?.sku}) will be deleted
+          {deleteTarget?.shopify_product_id ? ' here and in Shopify' : ' from the marketplace'}. Past orders keep
+          their line items and totals.
         </p>
       </Modal>
     </div>
