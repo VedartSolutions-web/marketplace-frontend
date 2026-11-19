@@ -31,6 +31,7 @@ const TITLES = {
   '/products/bulk': ['Bulk upload', 'Import products from a Shopify CSV.'],
   '/orders': ['Orders', 'Every order that includes your products.'],
   '/payouts': ['Payouts', 'What you have earned and what is on the way.'],
+  '/settings': ['Settings', 'Store profile and account details.'],
   '/admin/products': ['Seller products', 'Review every seller listing and publish it to Shopify.'],
   '/admin/orders': ['All orders', 'Marketplace-wide order control.'],
   '/admin/sellers': ['Sellers', 'Onboarding and performance of every seller.'],
