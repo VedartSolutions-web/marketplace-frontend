@@ -1,6 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Drawer, Badge, Icon } from './UI.jsx';
-import { ORDER_STATUSES, formatDateTime, inr, titleCase } from '../api.js';
+import { ORDER_STATUSES, ORDER_STATUS_HELP, nextStatuses, formatDateTime, inr, titleCase } from '../api.js';
+
+export const CARRIERS = [
+  'Delhivery',
+  'Blue Dart',
+  'DTDC',
+  'Xpressbees',
+  'Ecom Express',
+  'Shadowfax',
+  'Ekart',
+  'India Post',
+  'Amazon Shipping',
+  'Shiprocket',
+  'FedEx',
+  'DHL',
+];
+const OTHER = '__other';
 
 export default function OrderDrawer({
   order,
@@ -13,14 +29,35 @@ export default function OrderDrawer({
   sellerNames = false,
   blockReason = '',
   onPrint,
+  allowedStatuses = ORDER_STATUSES,
 }) {
-  const [status, setStatus] = useState('confirmed');
+  // A seller sees and moves their own lines, so their status is the status of
+  // those lines; the order-wide status also depends on other sellers.
+  const currentStatus = order ? (view === 'seller' ? order.items_status || order.status : order.status) : 'pending';
+  const options = nextStatuses(currentStatus, allowedStatuses);
+  const [status, setStatus] = useState('');
+  const [carrier, setCarrier] = useState('');
+  const [customCarrier, setCustomCarrier] = useState('');
+  const [trackingNo, setTrackingNo] = useState('');
 
   useEffect(() => {
-    if (order) setStatus(order.status);
-  }, [order?.id, order?.status]);
+    setCarrier('');
+    setCustomCarrier('');
+    setTrackingNo('');
+    setStatus(options[0] || '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order?.id, currentStatus]);
 
   if (!order) return null;
+
+  const needsTracking = status === 'shipped';
+  const carrierName = carrier === OTHER ? customCarrier.trim() : carrier;
+  const trackingReady = !needsTracking || (carrierName && trackingNo.trim().length >= 3);
+  const submit = () =>
+    onUpdate?.(
+      status,
+      needsTracking ? { tracking_number: trackingNo.trim(), tracking_carrier: carrierName } : {},
+    );
 
   const address = order.shipping_address || {};
   const isMechitrakar = order.fulfillment_by === 'mechitrakar';
@@ -42,26 +79,76 @@ export default function OrderDrawer({
               <Icon name="printer" size={15} /> Print tracking slip
             </button>
           ) : null}
-          {canUpdate ? (
+          {canUpdate && options.length ? (
             <div className="status-update">
-            <label htmlFor="order-status">Update order status</label>
-            <div className="status-update__row">
-              <select id="order-status" className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
-                {ORDER_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {titleCase(s)}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="btn btn--primary"
-                disabled={updating || status === order.status}
-                onClick={() => onUpdate?.(status)}
-              >
-                {updating ? 'Updating…' : 'Update status'}
-              </button>
+              <label htmlFor="order-status">Update order status</label>
+              <div className="status-update__row">
+                <select id="order-status" className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
+                  {options.map((s) => (
+                    <option key={s} value={s}>
+                      {titleCase(s)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  disabled={updating || !status || !trackingReady}
+                  onClick={submit}
+                >
+                  {updating ? 'Updating…' : 'Update status'}
+                </button>
+              </div>
+              {needsTracking ? (
+                <div style={{ display: 'grid', gap: 9, margin: '10px 0 4px' }}>
+                  <div>
+                    <label htmlFor="ship-carrier">Shipping carrier</label>
+                    <select
+                      id="ship-carrier"
+                      className="input"
+                      value={carrier}
+                      onChange={(e) => setCarrier(e.target.value)}
+                    >
+                      <option value="">Select carrier…</option>
+                      {CARRIERS.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                      <option value={OTHER}>Other…</option>
+                    </select>
+                  </div>
+                  {carrier === OTHER ? (
+                    <input
+                      className="input"
+                      placeholder="Carrier name"
+                      value={customCarrier}
+                      onChange={(e) => setCustomCarrier(e.target.value)}
+                      aria-label="Carrier name"
+                      maxLength={60}
+                    />
+                  ) : null}
+                  <div>
+                    <label htmlFor="ship-tracking">Tracking number</label>
+                    <input
+                      id="ship-tracking"
+                      className="input"
+                      placeholder="Courier AWB / tracking number"
+                      value={trackingNo}
+                      onChange={(e) => setTrackingNo(e.target.value)}
+                      autoComplete="off"
+                      maxLength={40}
+                    />
+                  </div>
+                  <p className="muted tiny">Sent to Shopify and printed as the barcode on the tracking slip.</p>
+                </div>
+              ) : null}
+              {status ? <p className="muted tiny">{ORDER_STATUS_HELP[status]}</p> : null}
             </div>
+          ) : canUpdate ? (
+            <div className="alert alert--info">
+              <Icon name="info" size={18} />
+              <p>No further status changes are available for this order.</p>
             </div>
           ) : blockReason ? (
             <div className="alert alert--info">
@@ -74,7 +161,7 @@ export default function OrderDrawer({
     >
       <div className="order-drawer">
         <div className="order-drawer__badges">
-          <Badge status={order.status} />
+          <Badge status={currentStatus}>{titleCase(currentStatus)}</Badge>
           <Badge status={isMechitrakar ? 'mechitrakar' : 'seller-fulfil'}>
             {isMechitrakar ? 'Fulfilled by Mechitrakar' : 'Seller fulfilled'}
           </Badge>
@@ -100,6 +187,16 @@ export default function OrderDrawer({
             </div>
           </div>
         </section>
+
+        {order.tracking_number ? (
+          <section className="panel">
+            <h3>
+              <Icon name="truck" size={17} /> Shipment
+            </h3>
+            <p className="strong">{order.tracking_number}</p>
+            <p className="muted small">{order.tracking_carrier || 'Carrier not recorded'}</p>
+          </section>
+        ) : null}
 
         <section className="panel">
           <h3>

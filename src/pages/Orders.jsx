@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth.jsx';
-import { api, formatDate, inr, ORDER_STATUSES } from '../api.js';
+import { api, formatDate, inr, ORDER_STATUSES, SELLER_STATUSES, ORDER_STATUS_HELP, titleCase } from '../api.js';
 import ProfileGate from '../components/ProfileGate.jsx';
 import OrderDrawer from '../components/OrderDrawer.jsx';
 import TrackingSlipModal from '../components/TrackingSlipModal.jsx';
 import { Badge, EmptyState, Icon, Spinner, useToast } from '../components/UI.jsx';
 
-const FILTERS = ['all', 'pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'];
+const FILTERS = ['all', ...ORDER_STATUSES];
 
 export default function Orders() {
   const { profileComplete } = useAuth();
@@ -46,7 +46,7 @@ export default function Orders() {
   // page is open (silently) and refresh as soon as the tab regains focus.
   useEffect(() => {
     if (!profileComplete) return undefined;
-    const interval = setInterval(() => loadOrders({ quiet: true }), 20000);
+    const interval = setInterval(() => loadOrders({ quiet: true }), 10000);
     const onFocus = () => loadOrders({ quiet: true });
     window.addEventListener('focus', onFocus);
     return () => {
@@ -56,17 +56,20 @@ export default function Orders() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileComplete, status, search]);
 
-  const updateStatus = async (nextStatus) => {
+  const updateStatus = async (nextStatus, extra = {}) => {
     if (!selected) return;
     setUpdating(true);
     try {
       const data = await api(`/seller/orders/${selected.id}/status`, {
         method: 'PATCH',
-        body: { status: nextStatus },
+        body: { status: nextStatus, ...extra },
       });
       setSelected(data.order);
       setOrders((list) => list.map((o) => (o.id === data.order.id ? data.order : o)));
-      toast.success(`Order ${data.order.order_number} marked ${nextStatus}.`);
+      toast.success(`Order ${data.order.order_number} marked ${titleCase(nextStatus)}.`);
+      if (data.shopify_sync && !data.shopify_sync.skipped && !data.shopify_sync.synced) {
+        toast.error(data.shopify_sync.message || 'Shopify could not be updated.');
+      }
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -77,7 +80,8 @@ export default function Orders() {
   if (!profileComplete) return <ProfileGate message="See and fulfil orders as soon as your profile is complete." />;
 
   const counts = orders.reduce((acc, o) => {
-    acc[o.status] = (acc[o.status] || 0) + 1;
+    const st = o.items_status || o.status;
+    acc[st] = (acc[st] || 0) + 1;
     return acc;
   }, {});
 
@@ -139,7 +143,7 @@ export default function Orders() {
               <div className="order-card__head">
                 <strong>{order.order_number}</strong>
                 {order.source === 'shopify' ? <Badge status="shopify">Shopify</Badge> : null}
-                <Badge status={order.status} />
+                <Badge status={order.items_status || order.status} />
                 <Badge status={order.fulfillment_by === 'mechitrakar' ? 'mechitrakar' : 'seller-fulfil'}>
                   {order.fulfillment_by === 'mechitrakar' ? 'Mechitrakar ships' : 'You ship'}
                 </Badge>
@@ -202,6 +206,7 @@ export default function Orders() {
         onUpdate={updateStatus}
         updating={updating}
         onPrint={() => setSlipOrder(selected)}
+        allowedStatuses={SELLER_STATUSES}
         blockReason={
           selected?.fulfillment_by === 'mechitrakar'
             ? 'This order is fulfilled by Mechitrakar. Our team updates the status here and you will see it change.'
@@ -212,7 +217,8 @@ export default function Orders() {
       <TrackingSlipModal order={slipOrder} open={Boolean(slipOrder)} onClose={() => setSlipOrder(null)} />
 
       <p className="muted tiny" style={{ marginTop: 16 }}>
-        Statuses available to you: {ORDER_STATUSES.filter((s) => s !== 'returned').map((s) => s).join(' · ')}
+        Statuses follow Shopify: {SELLER_STATUSES.map((s) => `${titleCase(s)} (${ORDER_STATUS_HELP[s].toLowerCase()})`).join(' · ')}.
+        Returns are recorded by the Mechitrakar team.
       </p>
     </div>
   );

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, formatDate, inr, ORDER_STATUSES, titleCase } from '../api.js';
+import { api, formatDate, inr, ORDER_STATUSES, nextStatuses, titleCase } from '../api.js';
 import OrderDrawer from '../components/OrderDrawer.jsx';
 import { Badge, EmptyState, Icon, Spinner, useToast } from '../components/UI.jsx';
 
-const FILTERS = ['all', 'pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'];
+const FILTERS = ['all', ...ORDER_STATUSES];
 
 export default function AdminOrders() {
   const toast = useToast();
@@ -15,7 +15,6 @@ export default function AdminOrders() {
   const [selected, setSelected] = useState(null);
   const [drafts, setDrafts] = useState({});
   const [busyId, setBusyId] = useState(null);
-  const [creating, setCreating] = useState(false);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -30,30 +29,20 @@ export default function AdminOrders() {
     return () => clearTimeout(timer);
   }, [load]);
 
-  const update = async (orderId, nextStatus) => {
+  const update = async (orderId, nextStatus, extra = {}) => {
     setBusyId(orderId);
     try {
-      const data = await api(`/admin/orders/${orderId}/status`, { method: 'PATCH', body: { status: nextStatus } });
-      setOrders((list) => list.map((o) => (o.id === orderId ? { ...o, status: data.status, events: data.order?.events || o.events } : o)));
+      const data = await api(`/admin/orders/${orderId}/status`, { method: 'PATCH', body: { status: nextStatus, ...extra } });
+      setOrders((list) => list.map((o) => (o.id === orderId ? { ...o, ...(data.order || { status: data.status }) } : o)));
       if (selected?.id === orderId && data.order) setSelected(data.order);
       toast.success(`Order updated to ${titleCase(nextStatus)}.`);
+      if (data.shopify_sync && !data.shopify_sync.skipped && !data.shopify_sync.synced) {
+        toast.error(data.shopify_sync.message || 'Shopify could not be updated.');
+      }
     } catch (err) {
       toast.error(err.message);
     } finally {
       setBusyId(null);
-    }
-  };
-
-  const createTestOrder = async () => {
-    setCreating(true);
-    try {
-      const data = await api('/admin/orders/test-order', { method: 'POST', body: {} });
-      toast.success(`Test order ${data.order.order_number} created.`);
-      load();
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setCreating(false);
     }
   };
 
@@ -63,11 +52,6 @@ export default function AdminOrders() {
         <div>
           <h2>All orders</h2>
           <p>Orders from shop.mechitrakar.com. Status changes for Mechitrakar-fulfilled orders happen here.</p>
-        </div>
-        <div className="page__actions">
-          <button type="button" className="btn btn--outline" onClick={createTestOrder} disabled={creating}>
-            <Icon name="spark" size={16} /> {creating ? 'Creating…' : 'Simulate order'}
-          </button>
         </div>
       </div>
 
@@ -148,32 +132,42 @@ export default function AdminOrders() {
                       </td>
                       <td><Badge status={order.status} /></td>
                       <td>
-                        {isMechitrakar ? (
-                          <div className="admin-inline-update">
-                            <select
-                              className="input"
-                              value={drafts[order.id] || order.status}
-                              onChange={(e) => setDrafts((d) => ({ ...d, [order.id]: e.target.value }))}
-                              aria-label={`Status for ${order.order_number}`}
-                            >
-                              {ORDER_STATUSES.map((s) => (
-                                <option key={s} value={s}>{titleCase(s)}</option>
-                              ))}
-                            </select>
-                            <button
-                              type="button"
-                              className="btn btn--primary"
-                              disabled={busyId === order.id || (drafts[order.id] || order.status) === order.status}
-                              onClick={() => update(order.id, drafts[order.id] || order.status)}
-                            >
-                              {busyId === order.id ? '…' : 'Update'}
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="fulfil-note">
-                            <Icon name="truck" size={14} /> Seller manages status
-                          </span>
-                        )}
+                        {(() => {
+                          // Only Mechitrakar-fulfilled orders can be updated here.
+                          // Seller-fulfilled orders are managed by the seller.
+                          const options = isMechitrakar ? nextStatuses(order.status, ORDER_STATUSES) : [];
+                          const draft = options.includes(drafts[order.id]) ? drafts[order.id] : options[0];
+                          if (!options.length) {
+                            return (
+                              <span className="fulfil-note">
+                                <Icon name="truck" size={14} />{' '}
+                                {isMechitrakar ? 'No further changes' : 'Seller manages status'}
+                              </span>
+                            );
+                          }
+                          return (
+                            <div className="admin-inline-update">
+                              <select
+                                className="input"
+                                value={draft}
+                                onChange={(e) => setDrafts((d) => ({ ...d, [order.id]: e.target.value }))}
+                                aria-label={`Status for ${order.order_number}`}
+                              >
+                                {options.map((s) => (
+                                  <option key={s} value={s}>{titleCase(s)}</option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                className="btn btn--primary"
+                                disabled={busyId === order.id || !draft}
+                                onClick={() => update(order.id, draft)}
+                              >
+                                {busyId === order.id ? '…' : 'Update'}
+                              </button>
+                            </div>
+                          );
+                        })()}
                       </td>
                     </tr>
                   );
@@ -191,18 +185,15 @@ export default function AdminOrders() {
         view="admin"
         sellerNames
         canUpdate={selected?.fulfillment_by === 'mechitrakar'}
-        onUpdate={(next) => update(selected.id, next)}
+        allowedStatuses={ORDER_STATUSES}
+        onUpdate={(next, extra) => update(selected.id, next, extra)}
         updating={busyId === selected?.id}
         blockReason={
           selected?.fulfillment_by === 'seller'
-            ? 'This order is seller-fulfilled. The seller updates fulfilment status from their own panel.'
+            ? 'This order is seller-fulfilled. The seller updates its status from their own panel.'
             : ''
         }
       />
-
-      <p className="muted tiny" style={{ marginTop: 16 }}>
-        “Simulate order” creates a test order from live seller products so you can see the flow end to end.
-      </p>
     </div>
   );
 }

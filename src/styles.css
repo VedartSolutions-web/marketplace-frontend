@@ -1329,9 +1329,16 @@ textarea.input {
 }
 
 .badge--confirmed,
-.badge--processing {
+.badge--processing,
+.badge--authorized {
   background: var(--info-soft);
   color: var(--info);
+}
+
+.badge--on_hold,
+.badge--partially_paid {
+  background: #fff3d6;
+  color: #8a5a00;
 }
 
 .badge--packed {
@@ -1371,7 +1378,9 @@ textarea.input {
   color: var(--info);
 }
 
-.badge--refunded {
+.badge--refunded,
+.badge--partially_refunded,
+.badge--voided {
   background: #fdeceb;
   color: var(--danger);
 }

@@ -5,10 +5,15 @@ import { printTrackingSlip, slipReference } from '../lib/trackingSlip.js';
 
 export default function TrackingSlipModal({ order, open, onClose }) {
   const [tracking, setTracking] = useState('');
+  const [carrier, setCarrier] = useState('');
 
+  // Prefill with the tracking details the seller saved when shipping.
   useEffect(() => {
-    if (open) setTracking('');
-  }, [open, order?.id]);
+    if (open) {
+      setTracking(order?.tracking_number || '');
+      setCarrier(order?.tracking_carrier || '');
+    }
+  }, [open, order?.id, order?.tracking_number, order?.tracking_carrier]);
 
   const reference = order ? slipReference(order, tracking) : { code: '', source: 'marketplace' };
   const preview = useMemo(
@@ -31,8 +36,8 @@ export default function TrackingSlipModal({ order, open, onClose }) {
       open={open}
       onClose={onClose}
       size="sm"
-      title={`Tracking slip · ${order.order_number}`}
-      subtitle="Print a scannable label for the parcel."
+      title={`Packing slip · ${order.order_number}`}
+      subtitle="Print the shipping label and tax invoice on one page."
       footer={
         <>
           <button type="button" className="btn btn--ghost" onClick={onClose}>
@@ -42,7 +47,7 @@ export default function TrackingSlipModal({ order, open, onClose }) {
             type="button"
             className="btn btn--primary"
             disabled={!preview}
-            onClick={() => printTrackingSlip(order, { trackingNumber: tracking, sellerName: order.items?.[0]?.seller_name })}
+            onClick={() => printTrackingSlip(order, { trackingNumber: tracking, carrier, sellerName: order.items?.[0]?.seller_name })}
           >
             <Icon name="printer" size={16} /> Print slip
           </button>
@@ -65,6 +70,19 @@ export default function TrackingSlipModal({ order, open, onClose }) {
           />
         </Field>
 
+        {tracking.trim() ? (
+          <Field label="Shipping carrier" htmlFor="slip_carrier">
+            <input
+              id="slip_carrier"
+              className="input"
+              value={carrier}
+              onChange={(e) => setCarrier(e.target.value)}
+              placeholder="e.g. Delhivery"
+              autoComplete="off"
+            />
+          </Field>
+        ) : null}
+
         <div className="slip-preview">
           <span className="slip-preview__label">{label}</span>
           {preview ? (
@@ -81,7 +99,7 @@ export default function TrackingSlipModal({ order, open, onClose }) {
             {fromShopify
               ? 'This order came from Shopify, so the barcode carries Shopify’s own order number.'
               : 'Leave the AWB empty to barcode this order’s marketplace number.'}{' '}
-            The slip prints the delivery address, phone and your items only.
+            The page prints a shipping label (left) and a tax invoice (right), A4 landscape.
           </p>
         </div>
       </div>

@@ -17,7 +17,7 @@ export default function SellerSettings() {
     <div className="page-fade">
       <div className="page__head">
         <div>
-          <h2>Settings</h2>
+          <h2>Profile</h2>
           <p>Your store profile, fulfilment preference and payout account.</p>
         </div>
         <div className="page__actions">

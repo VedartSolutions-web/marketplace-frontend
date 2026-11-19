@@ -104,13 +104,56 @@ export const titleCase = (value) =>
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
 
+// Order statuses follow Shopify's fulfilment states.
 export const ORDER_STATUSES = [
   'pending',
-  'confirmed',
   'processing',
+  'on_hold',
   'packed',
   'shipped',
   'delivered',
   'cancelled',
   'returned',
 ];
+
+// What a status means, and its Shopify equivalent (shown as help text).
+export const ORDER_STATUS_HELP = {
+  pending: 'Unfulfilled — not started yet',
+  processing: 'In progress — being prepared',
+  on_hold: 'On hold — waiting on something',
+  packed: 'Packed and ready to ship',
+  shipped: 'Fulfilled — handed to the courier',
+  delivered: 'Delivered to the customer',
+  cancelled: 'Cancelled',
+  returned: 'Returned by the customer',
+};
+
+export const PAYMENT_STATUSES = [
+  'pending',
+  'authorized',
+  'partially_paid',
+  'paid',
+  'partially_refunded',
+  'refunded',
+  'voided',
+];
+
+// Statuses a seller can set on orders they fulfil themselves.
+export const SELLER_STATUSES = ['processing', 'on_hold', 'packed', 'shipped', 'delivered', 'cancelled'];
+
+// Mirrors the backend rules (backend/lib/orderStatus.js), so the UI only offers
+// moves the API will accept. The API remains the authority.
+const TRANSITIONS = {
+  pending: ['processing', 'on_hold', 'packed', 'shipped', 'cancelled'],
+  processing: ['on_hold', 'packed', 'shipped', 'cancelled'],
+  on_hold: ['pending', 'processing', 'packed', 'cancelled'],
+  packed: ['processing', 'on_hold', 'shipped', 'cancelled'],
+  shipped: ['delivered', 'returned'],
+  delivered: ['returned'],
+  cancelled: [],
+  returned: [],
+};
+
+/** Statuses an order can move to from `current`, limited to `allowed`. */
+export const nextStatuses = (current, allowed = ORDER_STATUSES) =>
+  (TRANSITIONS[current] || []).filter((s) => allowed.includes(s));
