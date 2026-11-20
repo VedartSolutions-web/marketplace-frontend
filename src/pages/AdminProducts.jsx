@@ -195,6 +195,7 @@ export default function AdminProducts() {
                         )}
                         <div>
                           <strong>{product.title}</strong>
+                          {product.variant_label ? <div className="tiny">{product.variant_label}</div> : null}
                           <div className="tiny muted">
                             SKU {product.sku}
                             {product.category_name ? ` · ${product.category_name}` : ''}

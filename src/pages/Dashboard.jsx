@@ -85,7 +85,7 @@ export default function Dashboard() {
             <p>Products, orders and payouts unlock once your business, pickup and bank details are verified.</p>
           </div>
           <button type="button" className="btn btn--primary" onClick={() => navigate('/profile')}>
-            Complete profile <Icon name="arrowRight" size={16} />
+            Complete profile <Icon name="chevronRight" size={16} />
           </button>
         </div>
       ) : null}
@@ -118,7 +118,7 @@ export default function Dashboard() {
                 <p>{isAdmin ? 'Latest activity across the marketplace.' : 'Orders that include your products.'}</p>
               </div>
               <Link className="btn btn--ghost btn--sm" to={isAdmin ? '/admin/orders' : '/orders'}>
-                View all <Icon name="arrowRight" size={14} />
+                View all <Icon name="chevronRight" size={14} />
               </Link>
             </div>
             {recent.length === 0 ? (
@@ -225,24 +225,24 @@ export default function Dashboard() {
                 {isAdmin ? (
                   <>
                     <button type="button" className="quick-action" onClick={() => navigate('/admin/orders')}>
-                      <span className="quick-action__icon"><Icon name="orders" size={17} /></span>
+                      <span className="quick-action__icon"><Icon name="orders" size={20} /></span>
                       <span><strong>Update order status</strong><span>Mechitrakar-fulfilled orders</span></span>
-                      <Icon name="arrowRight" size={16} />
+                      <Icon name="chevronRight" size={16} />
                     </button>
                     <button type="button" className="quick-action" onClick={() => navigate('/admin/sellers')}>
-                      <span className="quick-action__icon"><Icon name="store" size={17} /></span>
+                      <span className="quick-action__icon"><Icon name="store" size={20} /></span>
                       <span><strong>Seller onboarding</strong><span>{stats.complete_sellers} of {stats.sellers} complete</span></span>
-                      <Icon name="arrowRight" size={16} />
+                      <Icon name="chevronRight" size={16} />
                     </button>
                     <button type="button" className="quick-action" onClick={() => navigate('/admin/payouts')}>
-                      <span className="quick-action__icon"><Icon name="wallet" size={17} /></span>
+                      <span className="quick-action__icon"><Icon name="wallet" size={20} /></span>
                       <span><strong>Release payouts</strong><span>{inr(stats.pending_payouts)} pending</span></span>
-                      <Icon name="arrowRight" size={16} />
+                      <Icon name="chevronRight" size={16} />
                     </button>
                     <button type="button" className="quick-action" onClick={() => navigate('/admin/settings')}>
-                      <span className="quick-action__icon"><Icon name="percent" size={17} /></span>
+                      <span className="quick-action__icon"><Icon name="percent" size={20} /></span>
                       <span><strong>Fees &amp; shipping rules</strong><span>{data.settings?.platform_fee_percent}% platform fee</span></span>
-                      <Icon name="arrowRight" size={16} />
+                      <Icon name="chevronRight" size={16} />
                     </button>
                   </>
                 ) : (
@@ -250,22 +250,22 @@ export default function Dashboard() {
                     <button type="button" className="quick-action" onClick={() => navigate('/products/new')}>
                       <span className="quick-action__icon"><Icon name="plus" size={17} /></span>
                       <span><strong>Add a product</strong><span>Single product in 4 steps</span></span>
-                      <Icon name="arrowRight" size={16} />
+                      <Icon name="chevronRight" size={16} />
                     </button>
                     <button type="button" className="quick-action" onClick={() => navigate('/products/bulk')}>
                       <span className="quick-action__icon"><Icon name="upload" size={17} /></span>
                       <span><strong>Bulk upload</strong><span>Import a Shopify CSV</span></span>
-                      <Icon name="arrowRight" size={16} />
+                      <Icon name="chevronRight" size={16} />
                     </button>
                     <button type="button" className="quick-action" onClick={() => navigate('/orders')}>
                       <span className="quick-action__icon"><Icon name="truck" size={17} /></span>
                       <span><strong>Ship orders</strong><span>{stats.pending_orders} waiting</span></span>
-                      <Icon name="arrowRight" size={16} />
+                      <Icon name="chevronRight" size={16} />
                     </button>
                     <button type="button" className="quick-action" onClick={() => navigate('/payouts')}>
                       <span className="quick-action__icon"><Icon name="wallet" size={17} /></span>
                       <span><strong>Payout summary</strong><span>{inr(stats.available_payout)} available</span></span>
-                      <Icon name="arrowRight" size={16} />
+                      <Icon name="chevronRight" size={16} />
                     </button>
                   </>
                 )}

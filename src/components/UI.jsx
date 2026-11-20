@@ -108,6 +108,7 @@ const PATHS = {
     </>
   ),
   chevronDown: <path d="m6 9 6 6 6-6" />,
+  chevronRight: <path d="m9 18 6-6-6-6" />,
   edit: (
     <>
       <path d="M4 20h4l10-10a2.8 2.8 0 0 0-4-4L4 16v4Z" />
@@ -391,7 +392,7 @@ export function StatCard({ label, value, hint, icon, tone = 'brand' }) {
         <span className="stat__label">{label}</span>
         {icon ? (
           <span className="stat__icon">
-            <Icon name={icon} size={18} />
+            <Icon name={icon} size={22} />
           </span>
         ) : null}
       </div>

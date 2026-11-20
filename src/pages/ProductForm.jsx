@@ -7,6 +7,8 @@ import { imageAcceptAttribute, prepareImageForUpload } from '../lib/image.js';
 
 const STEPS = [
   { key: 'details', label: 'Details' },
+  { key: 'variants', label: 'Variants' },
+  { key: 'metafields', label: 'Metafields' },
   { key: 'pricing', label: 'Pricing & tax' },
   { key: 'inventory', label: 'Inventory' },
   { key: 'review', label: 'Review' },
@@ -16,6 +18,147 @@ const GST_RATES = [0, 5, 12, 18, 28];
 
 // Mirrors MAX_PRODUCT_IMAGES in backend/lib/products.js.
 const MAX_IMAGES = 8;
+
+const MAX_VARIANTS = 100;
+const MAX_OPTIONS = 3;
+const SUGGESTED_OPTIONS = ['Size', 'Color', 'Material', 'Style'];
+const BLANK_METAFIELD = { namespace: 'custom', key: '', type: 'single_line_text_field', value: '' };
+
+const metaId = (m) => `${m.namespace}.${m.key}`.toLowerCase();
+// Rich text is stored as JSON; the form edits it as plain lines of text.
+const richToText = (value) => {
+  try {
+    const collect = (node) =>
+      node?.type === 'text' ? node.value || '' : (node?.children || []).map(collect).join(node?.type === 'root' || node?.type === 'list' ? '\n' : '');
+    return collect(JSON.parse(value));
+  } catch {
+    return String(value ?? '');
+  }
+};
+const textToRich = (text) => {
+  const lines = String(text).split('\n').map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return '';
+  return JSON.stringify({
+    type: 'root',
+    children: lines.map((line) => ({ type: 'paragraph', children: [{ type: 'text', value: line }] })),
+  });
+};
+const metaToForm = (m) => (m.type === 'rich_text_field' ? richToText(m.value) : m.value);
+const metaToApi = (m) => (m.type === 'rich_text_field' ? textToRich(m.value) : String(m.value).trim());
+const metaDisplay = (m) => {
+  const v = String(m.value ?? '');
+  if (!v) return '—';
+  if (m.type === 'rich_text_field') return v.length > 80 ? `${v.slice(0, 80)}…` : v;
+  if (String(m.type).startsWith('list.')) {
+    try {
+      const a = JSON.parse(v);
+      if (Array.isArray(a)) return m.type === 'list.single_line_text_field' ? a.join(', ') : `${a.length} selected`;
+    } catch { /* fall through */ }
+  }
+  if (String(m.type).endsWith('_reference')) return '1 selected';
+  return v.length > 80 ? `${v.slice(0, 80)}…` : v;
+};
+const parseList = (value) => {
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const comboKey = (values) => values.map((v) => String(v).trim().toLowerCase()).join('\u0001');
+
+/** Every combination of the option values (Size S/M × Color Blue/Red → 4 variants). */
+function combinations(options) {
+  if (!options.length || options.some((o) => !o.values.length)) return [];
+  return options.reduce((acc, option) => acc.flatMap((row) => option.values.map((v) => [...row, v])), [[]]);
+}
+
+/** Rebuilds the variant rows after an option changed, keeping what was already typed. */
+function syncVariants(options, previous, defaults = {}) {
+  const known = new Map(previous.map((v) => [comboKey(v.option_values), v]));
+  return combinations(options)
+    .slice(0, MAX_VARIANTS)
+    .map(
+      (values) =>
+        known.get(comboKey(values)) || {
+          id: null,
+          option_values: values,
+          sku: '',
+          price: defaults.price ?? '',
+          compare_at_price: defaults.compare_at_price ?? '',
+          stock: defaults.stock ?? '',
+          weight_grams: '',
+        },
+    );
+}
+
+const skuPart = (value) => String(value).toUpperCase().replace(/[^A-Z0-9]+/g, '');
+
+function ChipInput({ values, onAdd, onRemove, placeholder, label }) {
+  const [text, setText] = useState('');
+  const commit = () => {
+    const parts = text.split(',').map((t) => t.trim()).filter(Boolean);
+    if (parts.length) onAdd(parts);
+    setText('');
+  };
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: 6,
+        padding: 6,
+        border: '1px solid #d6dbe3',
+        borderRadius: 10,
+        background: '#fff',
+        minHeight: 42,
+      }}
+    >
+      {values.map((v) => (
+        <span
+          key={v}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '3px 6px 3px 10px',
+            borderRadius: 999,
+            background: '#eef1f6',
+            fontSize: 13,
+          }}
+        >
+          {v}
+          <button
+            type="button"
+            onClick={() => onRemove(v)}
+            aria-label={`Remove ${v}`}
+            style={{ border: 0, background: 'transparent', cursor: 'pointer', fontSize: 15, lineHeight: 1, color: '#667' }}
+          >
+            ×
+          </button>
+        </span>
+      ))}
+      <input
+        value={text}
+        aria-label={label}
+        placeholder={values.length ? 'Add another…' : placeholder}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ',') {
+            e.preventDefault();
+            commit();
+          } else if (e.key === 'Backspace' && !text && values.length) {
+            onRemove(values[values.length - 1]);
+          }
+        }}
+        onBlur={commit}
+        style={{ flex: 1, minWidth: 110, border: 0, outline: 'none', fontSize: 14, background: 'transparent' }}
+      />
+    </div>
+  );
+}
 
 const EMPTY = {
   title: '',
@@ -32,6 +175,7 @@ const EMPTY = {
   stock: '',
   weight_grams: '',
   status: 'active',
+  metafields: [],
 };
 
 export default function ProductForm() {
@@ -51,6 +195,15 @@ export default function ProductForm() {
   const [uploadProgress, setUploadProgress] = useState({ done: 0, total: 0 });
   const [imageError, setImageError] = useState('');
   const [dragOver, setDragOver] = useState(false);
+  // Variants: options (Size, Color …) and one row per combination.
+  const [hadVariants, setHadVariants] = useState(false); // the product already is a variant product
+  const [hasVariants, setHasVariants] = useState(false);
+  const [options, setOptions] = useState([{ name: 'Size', values: [] }]);
+  const [variants, setVariants] = useState([]);
+  const [bulk, setBulk] = useState({ prefix: '', price: '', compare_at_price: '', stock: '' });
+  // Metafield definitions that already exist in the Shopify store.
+  const [defs, setDefs] = useState({ loading: true, configured: true, error: '', list: [], productOptions: [] });
+  const [metaSearch, setMetaSearch] = useState('');
   const fileInput = useRef(null);
 
   useEffect(() => {
@@ -61,16 +214,42 @@ export default function ProductForm() {
         setCategories(catData.categories);
         if (productData?.product) {
           const p = productData.product;
+          if (productData.variants?.length) {
+            const names = p.option_names || [];
+            const rows = productData.variants;
+            setHadVariants(true);
+            setHasVariants(true);
+            setOptions(
+              names.map((name, i) => ({
+                name,
+                values: [...new Set(rows.map((r) => r.option_values?.[i]).filter(Boolean))],
+              })),
+            );
+            setVariants(
+              rows.map((r) => ({
+                id: r.id,
+                option_values: r.option_values || [],
+                sku: r.sku || '',
+                price: r.price === null || r.price === undefined ? '' : String(r.price),
+                compare_at_price: r.compare_at_price === null || r.compare_at_price === undefined ? '' : String(r.compare_at_price),
+                stock: r.stock === null || r.stock === undefined ? '' : String(r.stock),
+                weight_grams: r.weight_grams === null || r.weight_grams === undefined ? '' : String(r.weight_grams),
+              })),
+            );
+          }
           const images =
             Array.isArray(p.images) && p.images.length ? p.images : p.image_url ? [p.image_url] : [];
           setForm({
             ...EMPTY,
             ...Object.fromEntries(
               Object.keys(EMPTY)
-                .filter((k) => k !== 'images')
+                .filter((k) => k !== 'images' && k !== 'metafields')
                 .map((k) => [k, p[k] === null || p[k] === undefined ? '' : String(p[k])]),
             ),
             images,
+            metafields: Array.isArray(p.metafields)
+              ? p.metafields.map((m) => ({ ...BLANK_METAFIELD, ...m, value: metaToForm(m) }))
+              : [],
           });
         }
       })
@@ -104,21 +283,261 @@ export default function ProductForm() {
     setErrors((prev) => ({ ...prev, category_id: undefined }));
   };
 
+  const loadDefinitions = (refresh = false) => {
+    setDefs((d) => ({ ...d, loading: true, error: '' }));
+    api(`/seller/products/metafield-definitions${refresh ? '?refresh=1' : ''}`)
+      .then((data) =>
+        setDefs({
+          loading: false,
+          configured: data.configured !== false,
+          error: data.error || '',
+          list: data.definitions || [],
+          productOptions: data.productOptions || [],
+        }),
+      )
+      .catch((err) => setDefs({ loading: false, configured: true, error: err.message || 'Could not load Shopify metafields.', list: [], productOptions: [] }));
+  };
+  useEffect(() => {
+    loadDefinitions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ---- variants -----------------------------------------------------------
+  const applyOptions = (nextOptions, defaults = {}) => {
+    setOptions(nextOptions);
+    setVariants((prev) => syncVariants(nextOptions, prev, defaults));
+    setErrors((prev) => ({ ...prev, variants: undefined }));
+  };
+
+  const toggleVariants = (on) => {
+    if (!on && hadVariants) return; // a variant product cannot go back to a single product
+    setHasVariants(on);
+    if (on && !variants.length) {
+      const first = options.filter((o) => o.values.length);
+      if (first.length === options.length) {
+        const seeded = syncVariants(options, [], { price: form.price, compare_at_price: form.compare_at_price, stock: form.stock });
+        // Keep the product being edited as the first variant instead of deleting it.
+        if (editing && seeded[0]) {
+          seeded[0] = { ...seeded[0], id: Number(id), sku: form.sku, price: form.price, compare_at_price: form.compare_at_price, stock: form.stock, weight_grams: form.weight_grams };
+        }
+        setVariants(seeded);
+      }
+    }
+  };
+
+  const setOptionName = (index, name) =>
+    setOptions((prev) => prev.map((o, i) => (i === index ? { ...o, name } : o)));
+
+  const addOptionValues = (index, values) => {
+    const next = options.map((o, i) =>
+      i === index
+        ? {
+            ...o,
+            values: [...o.values, ...values.filter((v) => !o.values.some((x) => x.toLowerCase() === v.toLowerCase()))],
+          }
+        : o,
+    );
+    if (combinations(next).length > MAX_VARIANTS) {
+      toast.error(`That makes more than ${MAX_VARIANTS} variants. Remove a value first.`);
+      return;
+    }
+    // A product being edited with one blank option gets its first variant from the existing product.
+    const wasEmpty = !variants.length && editing && !hadVariants;
+    applyOptions(next, { price: form.price, compare_at_price: form.compare_at_price, stock: form.stock });
+    if (wasEmpty) {
+      setVariants((prev) =>
+        prev.map((v, i) =>
+          i === 0
+            ? { ...v, id: Number(id), sku: form.sku, price: form.price, compare_at_price: form.compare_at_price, stock: form.stock, weight_grams: form.weight_grams }
+            : v,
+        ),
+      );
+    }
+  };
+
+  const removeOptionValue = (index, value) =>
+    applyOptions(options.map((o, i) => (i === index ? { ...o, values: o.values.filter((v) => v !== value) } : o)));
+
+  const addOption = () => {
+    if (options.length >= MAX_OPTIONS) return;
+    const suggestion = SUGGESTED_OPTIONS.find((n) => !options.some((o) => o.name.toLowerCase() === n.toLowerCase())) || '';
+    applyOptions([...options, { name: suggestion, values: [] }]);
+  };
+
+  const removeOption = (index) => {
+    if (hadVariants) {
+      toast.info('Options cannot be removed from a product that is already saved. Create a new product instead.');
+      return;
+    }
+    applyOptions(options.filter((_, i) => i !== index));
+  };
+
+  const setVariant = (index, key) => (e) => {
+    const value = e.target.value;
+    setVariants((prev) => prev.map((v, i) => (i === index ? { ...v, [key]: value } : v)));
+    setErrors((prev) => ({ ...prev, variants: undefined }));
+  };
+
+  const applyBulk = () => {
+    setVariants((prev) =>
+      prev.map((v) => ({
+        ...v,
+        price: bulk.price !== '' ? bulk.price : v.price,
+        compare_at_price: bulk.compare_at_price !== '' ? bulk.compare_at_price : v.compare_at_price,
+        stock: bulk.stock !== '' ? bulk.stock : v.stock,
+        sku: bulk.prefix.trim()
+          ? [skuPart(bulk.prefix), ...v.option_values.map(skuPart)].filter(Boolean).join('-')
+          : v.sku,
+      })),
+    );
+  };
+
+  // ---- metafields -----------------------------------------------------------
+  const setDefinedMeta = (def, value) =>
+    setForm((f) => {
+      const id = metaId(def);
+      const index = f.metafields.findIndex((m) => metaId(m) === id);
+      if (String(value).trim() === '') {
+        return index < 0 ? f : { ...f, metafields: f.metafields.filter((_, i) => i !== index) };
+      }
+      const entry = { namespace: def.namespace, key: def.key, type: def.type, value };
+      return {
+        ...f,
+        metafields: index < 0 ? [...f.metafields, entry] : f.metafields.map((m, i) => (i === index ? entry : m)),
+      };
+    });
+  const definedValue = (def) => form.metafields.find((m) => metaId(m) === metaId(def))?.value ?? '';
+
+  /** The choices for a metafield: allowed values, metaobject entries or the seller's products. */
+  const optionsFor = (def) => {
+    if (def.choices?.length) return def.choices.map((c) => ({ value: c, label: c }));
+    if (def.type.endsWith('metaobject_reference')) return def.options || [];
+    if (def.type.endsWith('product_reference')) return defs.productOptions;
+    return null;
+  };
+  const isEditable = (def) => def.editable && (optionsFor(def) === null || optionsFor(def).length > 0);
+
+  const metaInput = ({ type, options, value, onChange, label, id }) => {
+    const isList = String(type).startsWith('list.');
+    if (options?.length && isList) {
+      const selected = parseList(value);
+      const toggle = (v) => {
+        const next = selected.includes(v) ? selected.filter((x) => x !== v) : [...selected, v];
+        onChange(next.length ? JSON.stringify(next) : '');
+      };
+      return (
+        <div
+          role="group"
+          aria-label={label}
+          style={{ display: 'grid', gap: 4, maxHeight: 170, overflowY: 'auto', padding: 8, border: '1px solid #d6dbe3', borderRadius: 10, background: '#fff' }}
+        >
+          {options.map((o) => (
+            <label key={o.value} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
+              <input type="checkbox" checked={selected.includes(o.value)} onChange={() => toggle(o.value)} />
+              {o.label}
+            </label>
+          ))}
+        </div>
+      );
+    }
+    if (options?.length) {
+      return (
+        <select id={id} className="input" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">—</option>
+          {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      );
+    }
+    if (type === 'list.single_line_text_field') {
+      const items = parseList(value);
+      return (
+        <ChipInput
+          label={label}
+          values={items}
+          placeholder="Type a value and press Enter"
+          onAdd={(parts) => {
+            const next = [...items, ...parts.filter((p) => !items.includes(p))];
+            onChange(JSON.stringify(next));
+          }}
+          onRemove={(v) => {
+            const next = items.filter((x) => x !== v);
+            onChange(next.length ? JSON.stringify(next) : '');
+          }}
+        />
+      );
+    }
+    if (type === 'boolean') {
+      return (
+        <select id={id} className="input" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">—</option>
+          <option value="true">True</option>
+          <option value="false">False</option>
+        </select>
+      );
+    }
+    if (type === 'multi_line_text_field' || type === 'json' || type === 'rich_text_field') {
+      return (
+        <textarea
+          id={id}
+          className="input"
+          rows={type === 'rich_text_field' ? 4 : 3}
+          aria-label={label}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={type === 'json' ? '{"key": "value"}' : type === 'rich_text_field' ? 'One paragraph per line' : ''}
+        />
+      );
+    }
+    const htmlType = type === 'date' ? 'date' : type === 'date_time' ? 'datetime-local' : 'text';
+    const placeholder = type === 'color' ? '#1a2b3c' : type === 'url' ? 'https://…' : 'Value';
+    return (
+      <input
+        id={id}
+        className="input"
+        aria-label={label}
+        type={htmlType}
+        inputMode={type === 'number_integer' || type === 'number_decimal' ? 'decimal' : undefined}
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    );
+  };
+
   const validate = (stepKey) => {
     const next = {};
     if (stepKey === 'details') {
       if (!form.title.trim()) next.title = 'Give your product a clear title.';
       if (!form.category_id) next.category_id = 'Choose the category buyers will browse.';
     }
+    if (stepKey === 'variants' && hasVariants) {
+      const names = options.map((o) => o.name.trim().toLowerCase());
+      if (options.some((o) => !o.name.trim())) next.variants = 'Give every option a name, like Size or Color.';
+      else if (new Set(names).size !== names.length) next.variants = 'Each option needs a different name.';
+      else if (options.some((o) => !o.values.length)) next.variants = 'Add at least one value to every option.';
+      else if (!variants.length) next.variants = 'Add option values to create variants.';
+      else {
+        const skus = new Set();
+        for (const v of variants) {
+          const label = v.option_values.join(' / ');
+          if (!v.sku.trim()) { next.variants = `Enter a SKU for ${label}.`; break; }
+          if (skus.has(v.sku.trim().toLowerCase())) { next.variants = `SKU ${v.sku} is used twice.`; break; }
+          skus.add(v.sku.trim().toLowerCase());
+          if (v.price === '' || Number(v.price) < 0) { next.variants = `Enter a price for ${label}.`; break; }
+          if (v.compare_at_price !== '' && Number(v.compare_at_price) < Number(v.price)) { next.variants = `Compare-at price for ${label} should be higher than its price.`; break; }
+          if (v.stock === '' || !Number.isInteger(Number(v.stock)) || Number(v.stock) < 0) { next.variants = `Enter stock (a whole number) for ${label}.`; break; }
+        }
+      }
+    }
     if (stepKey === 'pricing') {
-      if (!form.sku.trim()) next.sku = 'A SKU is required to match orders to this product.';
-      if (form.price === '' || Number(form.price) < 0) next.price = 'Enter a selling price of 0 or more.';
-      if (form.compare_at_price !== '' && Number(form.compare_at_price) < Number(form.price)) {
+      if (!hasVariants && !form.sku.trim()) next.sku = 'A SKU is required to match orders to this product.';
+      if (!hasVariants && (form.price === '' || Number(form.price) < 0)) next.price = 'Enter a selling price of 0 or more.';
+      if (!hasVariants && form.compare_at_price !== '' && Number(form.compare_at_price) < Number(form.price)) {
         next.compare_at_price = 'Compare-at price should be higher than the selling price.';
       }
       if (form.gst_rate === '') next.gst_rate = 'Choose a GST rate.';
     }
-    if (stepKey === 'inventory') {
+    if (stepKey === 'inventory' && !hasVariants) {
       if (form.stock === '' || !Number.isInteger(Number(form.stock)) || Number(form.stock) < 0) {
         next.stock = 'Enter the available stock as a whole number.';
       }
@@ -227,15 +646,35 @@ export default function ProductForm() {
       toast.info('Hold on — the images are still uploading.');
       return;
     }
-    if (!validate('details') || !validate('pricing') || !validate('inventory')) {
+    const failing = ['details', 'variants', 'pricing', 'inventory'].find((key) => !validate(key));
+    if (failing) {
       toast.error('Some required fields need attention.');
-      setStep(0);
+      setStep(STEPS.findIndex((st) => st.key === failing));
       return;
     }
     setSaving(true);
     try {
+      const metafields = form.metafields
+        .filter((m) => m.key.trim() || String(m.value).trim())
+        .map((m) => ({ namespace: m.namespace.trim() || 'custom', key: m.key.trim(), type: m.type, value: metaToApi(m) }));
+      const variantFields = hasVariants
+        ? {
+            option_names: options.map((o) => o.name.trim()),
+            variants: variants.map((v) => ({
+              id: v.id || undefined,
+              option_values: v.option_values,
+              sku: v.sku.trim(),
+              price: Number(v.price),
+              compare_at_price: v.compare_at_price === '' ? null : Number(v.compare_at_price),
+              stock: Number(v.stock),
+              weight_grams: v.weight_grams === '' ? null : Number(v.weight_grams),
+            })),
+          }
+        : {};
       const payload = {
         ...form,
+        ...variantFields,
+        metafields,
         images: form.images,
         image_url: form.images[0] || '',
         category_id: Number(form.category_id),
@@ -288,7 +727,7 @@ export default function ProductForm() {
       <div className="page__head">
         <div>
           <h2>{editing ? 'Edit product' : 'Add a product'}</h2>
-          <p>Four steps. Every field has a hint — hover the ⓘ icon for details.</p>
+          <p>Six steps. Every field has a hint — hover the ⓘ icon for details.</p>
         </div>
         <div className="page__actions">
           <Link className="btn btn--ghost" to="/products">
@@ -475,11 +914,221 @@ export default function ProductForm() {
                       ) : null}
                     </div>
                   </Field>
+
+                </div>
+              ) : null}
+
+              {current === 'variants' ? (
+                <div className="stack">
+                  <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: hadVariants ? 'default' : 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={hasVariants}
+                      disabled={hadVariants}
+                      onChange={(e) => toggleVariants(e.target.checked)}
+                      style={{ marginTop: 3 }}
+                    />
+                    <span>
+                      <strong>This product has options</strong>
+                      <span className="small muted" style={{ display: 'block' }}>
+                        Use options when it comes in different sizes, colors or materials. Each combination becomes a
+                        variant with its own SKU, price and stock, all under one product.
+                      </span>
+                    </span>
+                  </label>
+
+                  {errors.variants ? <div className="alert alert--warn"><Icon name="alert" size={17} /><p>{errors.variants}</p></div> : null}
+
+                  {hasVariants ? (
+                    <>
+                      <div style={{ display: 'grid', gap: 12 }}>
+                        {options.map((option, index) => (
+                          <div key={index} style={{ border: '1px solid #e1e5ec', borderRadius: 12, padding: 12, display: 'grid', gap: 8 }}>
+                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                              <input
+                                className="input"
+                                list="option-suggestions"
+                                aria-label={`Option ${index + 1} name`}
+                                placeholder="Option name, e.g. Size"
+                                value={option.name}
+                                disabled={hadVariants}
+                                onChange={(e) => setOptionName(index, e.target.value)}
+                                style={{ maxWidth: 240 }}
+                              />
+                              {options.length > 1 && !hadVariants ? (
+                                <button type="button" className="btn btn--ghost btn--sm" onClick={() => removeOption(index)}>
+                                  <Icon name="trash" size={14} /> Remove option
+                                </button>
+                              ) : null}
+                            </div>
+                            <ChipInput
+                              label={`${option.name || 'Option'} values`}
+                              values={option.values}
+                              placeholder="Type a value and press Enter (S, M, L)"
+                              onAdd={(values) => addOptionValues(index, values)}
+                              onRemove={(value) => removeOptionValue(index, value)}
+                            />
+                          </div>
+                        ))}
+                        <datalist id="option-suggestions">
+                          {SUGGESTED_OPTIONS.map((n) => <option key={n} value={n} />)}
+                        </datalist>
+                        {options.length < MAX_OPTIONS && !hadVariants ? (
+                          <div>
+                            <button type="button" className="btn btn--outline btn--sm" onClick={addOption}>
+                              <Icon name="plus" size={14} /> Add another option
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+
+                      {variants.length ? (
+                        <>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
+                            <label style={{ display: 'grid', gap: 3, fontSize: 12 }}>
+                              SKU prefix
+                              <input className="input" style={{ width: 130 }} placeholder="TSHIRT" value={bulk.prefix} onChange={(e) => setBulk((b) => ({ ...b, prefix: e.target.value }))} />
+                            </label>
+                            <label style={{ display: 'grid', gap: 3, fontSize: 12 }}>
+                              Price (₹)
+                              <input className="input" style={{ width: 100 }} type="number" min="0" step="0.01" value={bulk.price} onChange={(e) => setBulk((b) => ({ ...b, price: e.target.value }))} />
+                            </label>
+                            <label style={{ display: 'grid', gap: 3, fontSize: 12 }}>
+                              Compare at (₹)
+                              <input className="input" style={{ width: 100 }} type="number" min="0" step="0.01" value={bulk.compare_at_price} onChange={(e) => setBulk((b) => ({ ...b, compare_at_price: e.target.value }))} />
+                            </label>
+                            <label style={{ display: 'grid', gap: 3, fontSize: 12 }}>
+                              Stock
+                              <input className="input" style={{ width: 90 }} type="number" min="0" step="1" value={bulk.stock} onChange={(e) => setBulk((b) => ({ ...b, stock: e.target.value }))} />
+                            </label>
+                            <button type="button" className="btn btn--outline btn--sm" onClick={applyBulk}>
+                              Apply to all variants
+                            </button>
+                          </div>
+
+                          <div className="table-wrap">
+                            <table className="table">
+                              <thead>
+                                <tr>
+                                  <th>Variant</th>
+                                  <th>SKU</th>
+                                  <th>Price (₹)</th>
+                                  <th>Compare at</th>
+                                  <th>Stock</th>
+                                  <th>Weight (g)</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {variants.map((v, index) => (
+                                  <tr key={comboKey(v.option_values)}>
+                                    <td><strong>{v.option_values.join(' / ')}</strong></td>
+                                    <td><input className="input" style={{ minWidth: 130 }} aria-label={`SKU for ${v.option_values.join(' / ')}`} value={v.sku} onChange={setVariant(index, 'sku')} /></td>
+                                    <td><input className="input" style={{ width: 96 }} type="number" min="0" step="0.01" aria-label={`Price for ${v.option_values.join(' / ')}`} value={v.price} onChange={setVariant(index, 'price')} /></td>
+                                    <td><input className="input" style={{ width: 96 }} type="number" min="0" step="0.01" aria-label={`Compare at price for ${v.option_values.join(' / ')}`} value={v.compare_at_price} onChange={setVariant(index, 'compare_at_price')} /></td>
+                                    <td><input className="input" style={{ width: 80 }} type="number" min="0" step="1" aria-label={`Stock for ${v.option_values.join(' / ')}`} value={v.stock} onChange={setVariant(index, 'stock')} /></td>
+                                    <td><input className="input" style={{ width: 90 }} type="number" min="1" step="1" aria-label={`Weight for ${v.option_values.join(' / ')}`} value={v.weight_grams} onChange={setVariant(index, 'weight_grams')} /></td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                          <p className="small muted">
+                            {variants.length} variant{variants.length === 1 ? '' : 's'}. Removing an option value deletes
+                            its variants when you save. The product images above are shared by every variant.
+                          </p>
+                        </>
+                      ) : (
+                        <p className="small muted">Add values to your options and the variants appear here.</p>
+                      )}
+                    </>
+                  ) : (
+                    <p className="small muted">
+                      Skip this step for a single product. You will enter its SKU, price and stock next.
+                    </p>
+                  )}
+                </div>
+              ) : null}
+
+              {current === 'metafields' ? (
+                <div className="stack">
+                  <p className="small muted">
+                    These are the metafields that exist in your Shopify store. Fill the ones that apply to this
+                    product; blank ones are skipped. They are saved on the Shopify product.
+                  </p>
+
+                  {defs.list.filter(isEditable).length > 8 ? (
+                    <input
+                      className="input"
+                      style={{ maxWidth: 260 }}
+                      placeholder="Search metafields"
+                      aria-label="Search metafields"
+                      value={metaSearch}
+                      onChange={(e) => setMetaSearch(e.target.value)}
+                    />
+                  ) : null}
+
+                  {defs.error ? (
+                    <div className="alert alert--warn"><Icon name="alert" size={17} /><p>{defs.error}</p></div>
+                  ) : null}
+                  {!defs.configured ? <p className="small muted">Shopify is not connected yet.</p> : null}
+                  {defs.loading && !defs.list.length ? <Spinner label="Loading Shopify metafields…" /> : null}
+                  {!defs.loading && defs.configured && !defs.error && !defs.list.length ? (
+                    <p className="small muted">No product metafields exist in your Shopify store.</p>
+                  ) : null}
+
+                  <div style={{ display: 'grid', gap: 12 }}>
+                    {defs.list
+                      .filter(isEditable)
+                      .filter((d) => {
+                        const q = metaSearch.trim().toLowerCase();
+                        return !q || `${d.name} ${d.namespace}.${d.key}`.toLowerCase().includes(q);
+                      })
+                      .map((def) => {
+                        const inputId = `meta-${def.namespace}-${def.key}`;
+                        return (
+                          <div
+                            key={metaId(def)}
+                            style={{ display: 'grid', gridTemplateColumns: 'minmax(160px, 1fr) minmax(200px, 1.6fr)', gap: 10, alignItems: 'start' }}
+                          >
+                            <label htmlFor={inputId} style={{ display: 'grid', gap: 2 }}>
+                              <strong>{def.name}</strong>
+                              {def.description ? <span className="tiny muted">{def.description}</span> : null}
+                            </label>
+                            {metaInput({
+                              id: inputId,
+                              type: def.type,
+                              options: optionsFor(def),
+                              value: definedValue(def),
+                              label: def.name,
+                              onChange: (value) => setDefinedMeta(def, value),
+                            })}
+                          </div>
+                        );
+                      })}
+                  </div>
+
+                  {defs.list.some((d) => !isEditable(d)) ? (
+                    <p className="tiny muted">
+                      Not editable here (set them in Shopify): {defs.list.filter((d) => !isEditable(d)).map((d) => d.name).join(', ')}.
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
 
               {current === 'pricing' ? (
                 <div className="form-grid">
+                  {hasVariants ? (
+                    <div className="field field--full">
+                      <div className="alert alert--info">
+                        <Icon name="package" size={17} />
+                        <p>
+                          SKU, price and compare-at price are set per variant on the <strong>Variants</strong> step.
+                          GST below applies to every variant.
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
                   <Field
                     label="SKU (product code)"
                     htmlFor="sku"
@@ -518,6 +1167,9 @@ export default function ProductForm() {
                     />
                   </Field>
 
+                    </>
+                  )}
+
                   <Field
                     label="GST rate"
                     htmlFor="gst_rate"
@@ -548,6 +1200,8 @@ export default function ProductForm() {
 
               {current === 'inventory' ? (
                 <div className="form-grid">
+                  {hasVariants ? null : (
+                    <>
                   <Field
                     label="Stock quantity"
                     htmlFor="stock"
@@ -575,6 +1229,9 @@ export default function ProductForm() {
                       placeholder="480"
                     />
                   </Field>
+
+                    </>
+                  )}
 
                   <Field
                     label="Listing status"
@@ -623,12 +1280,18 @@ export default function ProductForm() {
                   <div className="review-block">
                     <div className="review-block__head">
                       <strong>Pricing &amp; tax</strong>
-                      <button type="button" className="link-btn" onClick={() => setStep(1)}>Edit</button>
+                      <button type="button" className="link-btn" onClick={() => setStep(3)}>Edit</button>
                     </div>
                     <div className="review-grid">
-                      <div><span>SKU</span><strong>{form.sku || '—'}</strong></div>
-                      <div><span>Selling price</span><strong>{form.price ? inr(form.price) : '—'}</strong></div>
-                      <div><span>Compare at</span><strong>{form.compare_at_price ? inr(form.compare_at_price) : '—'}</strong></div>
+                      {hasVariants ? (
+                        <div><span>Variants</span><strong>{variants.length} ({options.map((o) => o.name).join(' / ')})</strong></div>
+                      ) : (
+                        <>
+                          <div><span>SKU</span><strong>{form.sku || '—'}</strong></div>
+                          <div><span>Selling price</span><strong>{form.price ? inr(form.price) : '—'}</strong></div>
+                          <div><span>Compare at</span><strong>{form.compare_at_price ? inr(form.compare_at_price) : '—'}</strong></div>
+                        </>
+                      )}
                       <div><span>GST</span><strong>{form.gst_rate !== '' ? `${form.gst_rate}%` : '—'}</strong></div>
                     </div>
                   </div>
@@ -636,15 +1299,58 @@ export default function ProductForm() {
                   <div className="review-block">
                     <div className="review-block__head">
                       <strong>Inventory</strong>
-                      <button type="button" className="link-btn" onClick={() => setStep(2)}>Edit</button>
+                      <button type="button" className="link-btn" onClick={() => setStep(4)}>Edit</button>
                     </div>
                     <div className="review-grid">
-                      <div><span>Stock</span><strong>{form.stock || '0'}</strong></div>
-                      <div><span>Weight</span><strong>{form.weight_grams ? `${form.weight_grams} g` : '—'}</strong></div>
+                      <div>
+                        <span>Stock</span>
+                        <strong>{hasVariants ? variants.reduce((sum, v) => sum + Number(v.stock || 0), 0) : form.stock || '0'}</strong>
+                      </div>
+                      {hasVariants ? null : (
+                        <div><span>Weight</span><strong>{form.weight_grams ? `${form.weight_grams} g` : '—'}</strong></div>
+                      )}
                       <div><span>Status</span><strong>{form.status}</strong></div>
                       <div><span>Fulfilment</span><strong>{profile?.shipping_mode === 'mechitrakar' ? 'Mechitrakar' : 'Seller'}</strong></div>
                     </div>
                   </div>
+
+                  {hasVariants && variants.length ? (
+                    <div className="review-block">
+                      <div className="review-block__head">
+                        <strong>Variants</strong>
+                        <button type="button" className="link-btn" onClick={() => setStep(1)}>Edit</button>
+                      </div>
+                      <div className="table-wrap">
+                        <table className="table">
+                          <thead><tr><th>Variant</th><th>SKU</th><th className="table__num">Price</th><th className="table__num">Stock</th></tr></thead>
+                          <tbody>
+                            {variants.map((v) => (
+                              <tr key={comboKey(v.option_values)}>
+                                <td>{v.option_values.join(' / ')}</td>
+                                <td>{v.sku}</td>
+                                <td className="table__num">{inr(v.price)}</td>
+                                <td className="table__num">{v.stock}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {form.metafields.some((m) => m.key.trim()) ? (
+                    <div className="review-block">
+                      <div className="review-block__head">
+                        <strong>Metafields</strong>
+                        <button type="button" className="link-btn" onClick={() => setStep(2)}>Edit</button>
+                      </div>
+                      <div className="review-grid">
+                        {form.metafields.filter((m) => m.key.trim()).map((m, i) => (
+                          <div key={i}><span>{m.namespace || 'custom'}.{m.key}</span><strong>{metaDisplay(m)}</strong></div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
 
                   {form.description ? (
                     <div className="review-block">
@@ -688,7 +1394,9 @@ export default function ProductForm() {
             <div className="preview-card__body">
               <h4>{form.title || 'Your product title'}</h4>
               <div className="preview-card__price">
-                {form.price !== '' ? inr(form.price) : '₹0'}
+                {hasVariants && variants.length
+                  ? `From ${inr(Math.min(...variants.map((v) => Number(v.price) || 0)))}`
+                  : form.price !== '' ? inr(form.price) : '₹0'}
                 {form.compare_at_price ? (
                   <span className="muted small" style={{ textDecoration: 'line-through', marginLeft: 8, fontWeight: 400 }}>
                     {inr(form.compare_at_price)}

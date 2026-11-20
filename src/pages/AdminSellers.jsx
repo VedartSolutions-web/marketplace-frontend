@@ -42,15 +42,15 @@ export default function AdminSellers() {
 
       <div className="grid-stats">
         <div className="stat stat--info">
-          <div className="stat__top"><span className="stat__label">Total sellers</span><span className="stat__icon"><Icon name="store" size={18} /></span></div>
+          <div className="stat__top"><span className="stat__label">Total sellers</span><span className="stat__icon"><Icon name="store" size={22} /></span></div>
           <div className="stat__value">{sellers.length}</div>
         </div>
         <div className="stat stat--ok">
-          <div className="stat__top"><span className="stat__label">Profiles complete</span><span className="stat__icon"><Icon name="checkCircle" size={18} /></span></div>
+          <div className="stat__top"><span className="stat__label">Profiles complete</span><span className="stat__icon"><Icon name="checkCircle" size={22} /></span></div>
           <div className="stat__value">{complete}</div>
         </div>
         <div className="stat stat--warn">
-          <div className="stat__top"><span className="stat__label">Pending onboarding</span><span className="stat__icon"><Icon name="alert" size={18} /></span></div>
+          <div className="stat__top"><span className="stat__label">Pending onboarding</span><span className="stat__icon"><Icon name="alert" size={22} /></span></div>
           <div className="stat__value">{sellers.length - complete}</div>
         </div>
       </div>

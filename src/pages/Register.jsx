@@ -88,13 +88,13 @@ export default function Register() {
                 onClick={() => navigate('/login', { replace: true })}
               >
                 Continue to sign in
-                <Icon name="arrowRight" size={16} />
+                <Icon name="chevronRight" size={16} />
               </button>
             }
           >
             <div className="gate">
               <span className="gate__icon" style={{ background: 'var(--ok-soft)', color: 'var(--ok)' }}>
-                <Icon name="checkCircle" size={28} />
+                <Icon name="checkCircle" size={60} />
               </span>
               <p className="muted">
                 Sign in with your email and password, then complete your seller profile to unlock products,
@@ -188,7 +188,7 @@ export default function Register() {
 
           <button type="submit" className="btn btn--primary btn--block" disabled={submitting}>
             {submitting ? 'Creating account…' : 'Next — verify email'}
-            {!submitting ? <Icon name="arrowRight" size={16} /> : null}
+            {!submitting ? <Icon name="chevronRight" size={16} /> : null}
           </button>
         </form>
 

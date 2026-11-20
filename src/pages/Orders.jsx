@@ -188,7 +188,7 @@ export default function Orders() {
                     <Icon name="printer" size={15} /> Print slip
                   </button>
                   <span className="btn btn--ghost btn--sm">
-                    View details <Icon name="arrowRight" size={14} />
+                    View details <Icon name="chevronRight" size={14} />
                   </span>
                 </div>
               </div>
@@ -216,10 +216,12 @@ export default function Orders() {
 
       <TrackingSlipModal order={slipOrder} open={Boolean(slipOrder)} onClose={() => setSlipOrder(null)} />
 
-      <p className="muted tiny" style={{ marginTop: 16 }}>
-        Statuses follow Shopify: {SELLER_STATUSES.map((s) => `${titleCase(s)} (${ORDER_STATUS_HELP[s].toLowerCase()})`).join(' · ')}.
-        Returns are recorded by the Mechitrakar team.
-      </p>
+      <div style={{ border: '1px solid #0000002f', padding: 10, borderRadius: 6, marginTop: 20 }}>
+        <p className="muted tiny">
+          <b>Statuses follow Shopify :</b> {SELLER_STATUSES.map((s) => `${titleCase(s)} (${ORDER_STATUS_HELP[s].toLowerCase()})`).join(' *** ')}.
+          Returns are recorded by the Mechitrakar team.
+        </p>
+      </div>
     </div>
   );
 }

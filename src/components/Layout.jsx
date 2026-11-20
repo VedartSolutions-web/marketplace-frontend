@@ -177,7 +177,9 @@ export default function Layout() {
             {subtitle ? <p>{subtitle}</p> : null}
           </div>
           <div className="topbar__right">
-            <span className="topbar__shop">shop.mechitrakar.com</span>
+            <a className="topbar__shop" href="https://shop.mechitrakar.com" target="_blank" rel="noopener noreferrer">
+              shop.mechitrakar.com
+            </a>
             <span className="avatar avatar--sm">{initials}</span>
           </div>
         </header>
@@ -207,14 +209,14 @@ export default function Layout() {
               }}
             >
               Complete profile
-              <Icon name="arrowRight" size={16} />
+              <Icon name="chevronRight" size={16} />
             </button>
           </>
         }
       >
         <div className="gate">
           <span className="gate__icon">
-            <Icon name="shield" size={26} />
+            <Icon name="shield" size={60} />
           </span>
           <ul className="gate__list">
             <li>

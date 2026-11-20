@@ -12,7 +12,7 @@ export default function ProfileGate({ message = 'Complete your seller profile to
       <div className="gate-card__actions">
         <Link className="btn btn--primary" to="/profile">
           Complete your profile
-          <Icon name="arrowRight" size={16} />
+          <Icon name="chevronRight" size={16} />
         </Link>
         <Link className="btn btn--ghost" to="/dashboard">
           Back to dashboard

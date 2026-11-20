@@ -1,9 +1,32 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { api, assetUrl, inr } from '../api.js';
 import ProfileGate from '../components/ProfileGate.jsx';
 import { Badge, EmptyState, Icon, Modal, Spinner, useToast } from '../components/UI.jsx';
+
+/**
+ * Products that share a handle (variants such as Size/Color from one CSV
+ * product) are shown as a single expandable product.
+ */
+function groupProducts(products) {
+  const byHandle = new Map();
+  for (const product of products) {
+    const key = product.handle || `__${product.id}`;
+    if (!byHandle.has(key)) byHandle.set(key, []);
+    byHandle.get(key).push(product);
+  }
+  return [...byHandle.entries()].map(([key, items]) => {
+    const bases = items.map((i) => i.title.split(' - ')[0]);
+    const same = items.every((i) => i.title === items[0].title);
+    const baseTitle = same ? items[0].title : bases.every((b) => b === bases[0]) ? bases[0] : items[0].title;
+    return { key, items, baseTitle, isGroup: items.length > 1 };
+  });
+}
+
+const variantName = (product, baseTitle) =>
+  product.variant_label ||
+  (product.title.startsWith(baseTitle) ? product.title.slice(baseTitle.length).replace(/^\s*-\s*/, '') || product.title : product.title);
 
 export default function Products() {
   const { profileComplete, profile } = useAuth();
@@ -14,6 +37,8 @@ export default function Products() {
   const [status, setStatus] = useState('all');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [open, setOpen] = useState({});
+  const groups = useMemo(() => groupProducts(products), [products]);
 
   useEffect(() => {
     if (!profileComplete) return undefined;
@@ -50,6 +75,63 @@ export default function Products() {
     }
   };
 
+  const renderRow = (product, baseTitle = null) => (
+    <tr key={product.id} className={baseTitle ? 'variant-row' : undefined}>
+                    <td>
+                      <div className="table__product" style={baseTitle ? { paddingLeft: 26 } : undefined}>
+                        {product.image_url ? (
+                          <img className="thumb" src={assetUrl(product.image_url)} alt="" loading="lazy" />
+                        ) : (
+                          <span className="thumb thumb--empty">
+                            <Icon name="box" size={18} />
+                          </span>
+                        )}
+                        <div>
+                          <strong>{baseTitle ? variantName(product, baseTitle) : product.title}</strong>
+                          <span>SKU {product.sku}</span>
+                        </div>
+                      </div>
+                    </td>
+                    <td>{product.category_name || '—'}</td>
+                    <td className="table__num">
+                      {inr(product.price)}
+                      {product.compare_at_price ? (
+                        <div className="tiny muted" style={{ textDecoration: 'line-through' }}>
+                          {inr(product.compare_at_price)}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="table__num">{product.gst_rate}%</td>
+                    <td className="table__num">
+                      {product.stock}
+                      {product.stock <= 5 ? <div className="tiny" style={{ color: 'var(--danger)' }}>Low</div> : null}
+                    </td>
+                    <td>
+                      <Badge status={product.status} />
+                      {product.shopify_synced_at ? (
+                        <div style={{ marginTop: 4 }}>
+                          <Badge status="shopify">Shopify</Badge>
+                        </div>
+                      ) : null}
+                    </td>
+                    <td>
+                      <div className="row-actions">
+                        <Link className="icon-btn" to={`/products/${product.id}/edit`} title="Edit">
+                          <Icon name="edit" size={17} />
+                        </Link>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title="Delete"
+                          onClick={() => setDeleteTarget(product)}
+                        >
+                          <Icon name="trash" size={17} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+  );
+
   if (!profileComplete) return <ProfileGate message="Add products as soon as your seller profile is complete." />;
 
   return (
@@ -58,7 +140,8 @@ export default function Products() {
         <div>
           <h2>Catalogue</h2>
           <p>
-            {products.length} product{products.length === 1 ? '' : 's'} ·{' '}
+            {groups.length} product{groups.length === 1 ? '' : 's'}
+            {products.length !== groups.length ? ` (${products.length} variants)` : ''} ·{' '}
             {profile?.shipping_mode === 'mechitrakar' ? 'Fulfilled by Mechitrakar' : 'You ship these products'}
           </p>
         </div>
@@ -137,62 +220,59 @@ export default function Products() {
                 </tr>
               </thead>
               <tbody>
-                {products.map((product) => (
-                  <tr key={product.id}>
-                    <td>
-                      <div className="table__product">
-                        {product.image_url ? (
-                          <img className="thumb" src={assetUrl(product.image_url)} alt="" loading="lazy" />
-                        ) : (
-                          <span className="thumb thumb--empty">
-                            <Icon name="box" size={18} />
-                          </span>
-                        )}
-                        <div>
-                          <strong>{product.title}</strong>
-                          <span>SKU {product.sku}</span>
-                        </div>
-                      </div>
-                    </td>
-                    <td>{product.category_name || '—'}</td>
-                    <td className="table__num">
-                      {inr(product.price)}
-                      {product.compare_at_price ? (
-                        <div className="tiny muted" style={{ textDecoration: 'line-through' }}>
-                          {inr(product.compare_at_price)}
-                        </div>
-                      ) : null}
-                    </td>
-                    <td className="table__num">{product.gst_rate}%</td>
-                    <td className="table__num">
-                      {product.stock}
-                      {product.stock <= 5 ? <div className="tiny" style={{ color: 'var(--danger)' }}>Low</div> : null}
-                    </td>
-                    <td>
-                      <Badge status={product.status} />
-                      {product.shopify_synced_at ? (
-                        <div style={{ marginTop: 4 }}>
-                          <Badge status="shopify">Shopify</Badge>
-                        </div>
-                      ) : null}
-                    </td>
-                    <td>
-                      <div className="row-actions">
-                        <Link className="icon-btn" to={`/products/${product.id}/edit`} title="Edit">
-                          <Icon name="edit" size={17} />
-                        </Link>
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          title="Delete"
-                          onClick={() => setDeleteTarget(product)}
-                        >
-                          <Icon name="trash" size={17} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {groups.map((group) => {
+                  if (!group.isGroup) return renderRow(group.items[0]);
+                  const first = group.items.find((i) => i.image_url) || group.items[0];
+                  const prices = group.items.map((i) => Number(i.price));
+                  const lo = Math.min(...prices);
+                  const hi = Math.max(...prices);
+                  const stock = group.items.reduce((sum, i) => sum + Number(i.stock || 0), 0);
+                  const expanded = Boolean(open[group.key]);
+                  const anyActive = group.items.some((i) => i.status === 'active');
+                  return (
+                    <Fragment key={group.key}>
+                      <tr
+                        className="group-row"
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => setOpen((o) => ({ ...o, [group.key]: !o[group.key] }))}
+                      >
+                        <td>
+                          <div className="table__product">
+                            {first.image_url ? (
+                              <img className="thumb" src={assetUrl(first.image_url)} alt="" loading="lazy" />
+                            ) : (
+                              <span className="thumb thumb--empty">
+                                <Icon name="box" size={18} />
+                              </span>
+                            )}
+                            <div>
+                              <strong>{group.baseTitle}</strong>
+                              <span>
+                                {expanded ? '▾' : '▸'} {group.items.length} variants
+                                {first.images?.length > 1 ? ` · ${first.images.length} images` : ''}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+                        <td>{first.category_name || '—'}</td>
+                        <td className="table__num">{lo === hi ? inr(lo) : `${inr(lo)} – ${inr(hi)}`}</td>
+                        <td className="table__num">{first.gst_rate}%</td>
+                        <td className="table__num">{stock}</td>
+                        <td>
+                          <Badge status={anyActive ? 'active' : first.status} />
+                        </td>
+                        <td>
+                          <div className="row-actions" onClick={(e) => e.stopPropagation()}>
+                            <Link className="icon-btn" to={`/products/${group.items[0].id}/edit`} title="Edit product and variants">
+                              <Icon name="edit" size={17} />
+                            </Link>
+                          </div>
+                        </td>
+                      </tr>
+                      {expanded ? group.items.map((item) => renderRow(item, group.baseTitle)) : null}
+                    </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>

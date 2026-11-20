@@ -549,7 +549,7 @@ export default function ProfileWizard() {
               {!isLast ? (
                 <button type="button" className="btn btn--primary" onClick={next} disabled={saving}>
                   {saving ? 'Saving…' : 'Save & continue'}
-                  <Icon name="arrowRight" size={16} />
+                  <Icon name="chevronRight" size={16} />
                 </button>
               ) : (
                 <button type="button" className="btn btn--primary" onClick={isComplete ? next : finish} disabled={saving}>
@@ -591,7 +591,7 @@ export default function ProfileWizard() {
               }}
             >
               Add your first product
-              <Icon name="arrowRight" size={16} />
+              <Icon name="chevronRight" size={16} />
             </button>
           </>
         }

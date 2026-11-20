@@ -58,7 +58,7 @@ export default function OtpForm({ email, devCode, message, onVerified, onBack })
     <form onSubmit={submit} noValidate>
       {onBack ? (
         <button type="button" className="auth-back" onClick={onBack}>
-          <Icon name="arrowRight" size={14} style={{ transform: 'rotate(180deg)' }} /> Edit details
+          <Icon name="chevronRight" size={14} style={{ transform: 'rotate(180deg)' }} /> Edit details
         </button>
       ) : null}
 

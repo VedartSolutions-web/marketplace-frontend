@@ -96,7 +96,7 @@ export default function BulkUpload() {
     try {
       const data = await api('/seller/products/bulk', { method: 'POST', body: { csv } });
       setResult(data);
-      if (data.created > 0) {
+      if (data.created > 0 || data.updated > 0) {
         toast.success(data.message);
       } else {
         toast.error(data.message);
@@ -200,7 +200,7 @@ export default function BulkUpload() {
                 </span>
                 <button type="button" className="btn btn--primary" onClick={upload} disabled={uploading || !csv.trim()}>
                   {uploading ? 'Importing…' : 'Import products'}
-                  <Icon name="arrowRight" size={16} />
+                  <Icon name="chevronRight" size={16} />
                 </button>
               </div>
             </div>
@@ -218,14 +218,14 @@ export default function BulkUpload() {
               </p>
               <div className="stack" style={{ gap: 6 }}>
                 {[
-                  ['Handle', 'Product URL handle; rows with the same handle are grouped'],
-                  ['Title', 'Product name (variant option is appended when a handle has multiple rows)'],
+                  ['Handle', 'Rows with the same handle become one product with variants'],
+                  ['Title', 'Product name; variant options (Size / Color) are added to each variant'],
                   ['Body (HTML)', 'Description; HTML is stripped'],
                   ['Vendor, Type, Tags', 'Brand, product type and search keywords'],
                   ['Variant SKU', 'Required — used to match orders and avoid duplicates'],
                   ['Variant Price / Compare At Price', 'Prices in ₹, GST excluded'],
                   ['Variant Inventory Qty, Variant Grams', 'Stock and packed weight'],
-                  ['Image Src', 'Primary image URL'],
+                  ['Image Src, Image Position', 'Every image of a handle (including image-only rows) joins one gallery shared by all variants'],
                   ['Status / Published', 'draft or FALSE makes the product a draft'],
                 ].map(([col, desc]) => (
                   <div key={col} className="row-between" style={{ gap: 10, alignItems: 'flex-start' }}>
@@ -249,7 +249,7 @@ export default function BulkUpload() {
               <div className="card__head">
                 <h3>Import result</h3>
                 <span className={`badge ${result.created > 0 ? 'badge--complete' : 'badge--cancelled'}`}>
-                  {result.created} created · {result.skipped} skipped
+                  {result.products && result.products !== result.created ? `${result.products} products · ${result.created} variants` : `${result.created} created`} · {result.skipped} skipped
                 </span>
               </div>
               <div className="card__body">

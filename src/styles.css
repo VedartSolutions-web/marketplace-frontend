@@ -5,7 +5,7 @@
   --surface-2: #fafbfc;
   --ink: #0f1720;
   --ink-2: #1b2733;
-  --muted: #66757f;
+  --muted: #4f5c64;
   --line: #e4eaef;
   --line-strong: #d2dce3;
   --brand: #ff6a1a;
@@ -103,7 +103,7 @@ code,
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px solid transparent;
+  border: 1px solid #00000014;
   border-radius: 10px;
   padding: 10px 16px;
   font-size: 14px;
@@ -576,7 +576,7 @@ code,
 .stat__label {
   font-size: 12px;
   color: var(--muted);
-  font-weight: 500;
+  font-weight: 700;
 }
 
 .stat__icon {
@@ -1304,7 +1304,7 @@ textarea.input {
 }
 
 .table__num {
-  text-align: right;
+  /* text-align: right; */
   font-variant-numeric: tabular-nums;
 }
 
@@ -1389,6 +1389,10 @@ textarea.input {
 .order-list {
   display: grid;
   gap: 12px;
+
+  @media(min-width:749px) {
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  }
 }
 
 .order-card {
@@ -1530,7 +1534,7 @@ textarea.input {
   border: 1px solid var(--line-strong);
   background: var(--surface);
   border-radius: 999px;
-  padding: 6px 13px;
+  padding: 10px 13px;
   font-size: 12.5px;
   font-weight: 500;
   color: var(--muted);
@@ -2244,13 +2248,14 @@ textarea.input {
 }
 
 .gate__icon {
-  width: 48px;
-  height: 48px;
+  width: 80px;
+  padding: 5px;
   border-radius: 13px;
   display: grid;
   place-items: center;
   background: var(--brand-soft);
   color: var(--brand-600);
+  justify-self: center;
 }
 
 .gate__list {
