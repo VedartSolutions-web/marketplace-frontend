@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Field, Icon, Modal } from './UI.jsx';
 import { barcodeSvg } from '../lib/barcode.js';
-import { printTrackingSlip, slipReference } from '../lib/trackingSlip.js';
+import { downloadTrackingSlipPdf, printTrackingSlip, slipReference } from '../lib/trackingSlip.js';
 
 export default function TrackingSlipModal({ order, open, onClose }) {
   const [tracking, setTracking] = useState('');
   const [carrier, setCarrier] = useState('');
+  const [busy, setBusy] = useState('');
 
   // Prefill with the tracking details the seller saved when shipping.
   useEffect(() => {
@@ -23,6 +24,16 @@ export default function TrackingSlipModal({ order, open, onClose }) {
 
   if (!order) return null;
 
+  const slipOptions = { trackingNumber: tracking, carrier, sellerName: order.items?.[0]?.seller_name };
+  const run = async (kind, action) => {
+    setBusy(kind);
+    try {
+      await action(order, slipOptions);
+    } finally {
+      setBusy('');
+    }
+  };
+
   const fromShopify = reference.source === 'shopify';
   const label =
     reference.source === 'courier'
@@ -37,7 +48,7 @@ export default function TrackingSlipModal({ order, open, onClose }) {
       onClose={onClose}
       size="sm"
       title={`Packing slip · ${order.order_number}`}
-      subtitle="Print the shipping label and tax invoice on one page."
+      subtitle="Shipping label and tax invoice on one landscape A4 page."
       footer={
         <>
           <button type="button" className="btn btn--ghost" onClick={onClose}>
@@ -45,11 +56,19 @@ export default function TrackingSlipModal({ order, open, onClose }) {
           </button>
           <button
             type="button"
-            className="btn btn--primary"
-            disabled={!preview}
-            onClick={() => printTrackingSlip(order, { trackingNumber: tracking, carrier, sellerName: order.items?.[0]?.seller_name })}
+            className="btn btn--outline"
+            disabled={!preview || Boolean(busy)}
+            onClick={() => run('download', downloadTrackingSlipPdf)}
           >
-            <Icon name="printer" size={16} /> Print slip
+            <Icon name="download" size={16} /> {busy === 'download' ? 'Preparing…' : 'Download PDF'}
+          </button>
+          <button
+            type="button"
+            className="btn btn--primary"
+            disabled={!preview || Boolean(busy)}
+            onClick={() => run('print', printTrackingSlip)}
+          >
+            <Icon name="printer" size={16} /> {busy === 'print' ? 'Preparing…' : 'Print slip'}
           </button>
         </>
       }

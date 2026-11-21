@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { api, assetUrl, inr } from '../api.js';
 import { Badge, Field, Icon, Spinner, Stepper, useToast } from '../components/UI.jsx';
+import ProductPreview from '../components/ProductPreview.jsx';
 import { imageAcceptAttribute, prepareImageForUpload } from '../lib/image.js';
 
 const STEPS = [
@@ -416,6 +417,20 @@ export default function ProductForm() {
     return null;
   };
   const isEditable = (def) => def.editable && (optionsFor(def) === null || optionsFor(def).length > 0);
+
+  /** Metafields as readable "label: value" rows for the preview card. */
+  const previewMetafields = form.metafields
+    .filter((m) => m.key.trim() && String(m.value).trim())
+    .map((m) => {
+      const def = defs.list.find((d) => metaId(d) === metaId(m));
+      const labelOf = (v) => (def ? optionsFor(def)?.find((o) => o.value === v)?.label : null) || v;
+      let value = String(m.value);
+      if (m.type === 'boolean') value = value === 'true' ? 'Yes' : 'No';
+      else if (String(m.type).startsWith('list.')) value = parseList(value).map(labelOf).join(', ');
+      else if (String(m.type).endsWith('_reference')) value = labelOf(value);
+      return { label: def?.name || m.key, value };
+    })
+    .filter((m) => m.value);
 
   const metaInput = ({ type, options, value, onChange, label, id }) => {
     const isList = String(type).startsWith('list.');
@@ -1379,42 +1394,15 @@ export default function ProductForm() {
             </div>
           </div>
 
-          <aside className="preview-card">
-            <div className="card__head" style={{ padding: '12px 14px' }}>
-              <h3 style={{ fontSize: 13 }}>Storefront preview</h3>
-              <Badge status={form.status} />
-            </div>
-            {form.images[0] ? (
-              <img className="preview-card__img" src={assetUrl(form.images[0])} alt="" />
-            ) : (
-              <div className="preview-card__img preview-card__img--empty">
-                <Icon name="box" size={34} />
-              </div>
-            )}
-            <div className="preview-card__body">
-              <h4>{form.title || 'Your product title'}</h4>
-              <div className="preview-card__price">
-                {hasVariants && variants.length
-                  ? `From ${inr(Math.min(...variants.map((v) => Number(v.price) || 0)))}`
-                  : form.price !== '' ? inr(form.price) : '₹0'}
-                {form.compare_at_price ? (
-                  <span className="muted small" style={{ textDecoration: 'line-through', marginLeft: 8, fontWeight: 400 }}>
-                    {inr(form.compare_at_price)}
-                  </span>
-                ) : null}
-              </div>
-              <div className="preview-card__meta">
-                <span>{selectedCategory?.name || 'Category'}</span>
-                <span>·</span>
-                <span>{form.gst_rate !== '' ? `${form.gst_rate}% GST` : 'GST not set'}</span>
-              </div>
-              <div className="preview-card__meta">
-                <span className="badge badge--mechitrakar">
-                  {profile?.shipping_mode === 'mechitrakar' ? 'Mechitrakar shipping' : 'Seller shipping'}
-                </span>
-              </div>
-            </div>
-          </aside>
+          <ProductPreview
+            form={form}
+            hasVariants={hasVariants}
+            options={options}
+            variants={variants}
+            categoryName={selectedCategory?.name}
+            shippingLabel={profile?.shipping_mode === 'mechitrakar' ? 'Mechitrakar shipping' : 'Seller shipping'}
+            metafieldRows={previewMetafields}
+          />
         </div>
       </div>
     </div>

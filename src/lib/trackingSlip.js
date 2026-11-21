@@ -373,8 +373,96 @@ export function trackingSlipHtml(order, { trackingNumber = '', carrier = '', sel
 </html>`;
 }
 
-/** Prints through a hidden same-origin iframe, so no pop-up blocker involved. */
-export function printTrackingSlip(order, options = {}) {
+// ---- PDF (always a real A4 landscape page) --------------------------------
+// Browser print dialogs and some "Print to PDF" drivers turn a landscape layout
+// into a portrait page with rotated content. Building the PDF ourselves
+// guarantees a horizontal A4 page everywhere.
+const PAGE_W = 297; // mm, A4 landscape
+const PAGE_H = 210;
+const MARGIN = 6;
+
+export async function trackingSlipPdfBlob(order, options = {}) {
+  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
+
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = 'position:fixed;left:-12000px;top:0;width:1077px;height:820px;border:0;';
+  document.body.appendChild(frame);
+  try {
+    const doc = frame.contentWindow.document;
+    doc.open();
+    doc.write(trackingSlipHtml(order, options));
+    doc.close();
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    if (doc.fonts?.ready) await doc.fonts.ready;
+
+    const canvas = await html2canvas(doc.body, {
+      scale: 3,
+      backgroundColor: '#ffffff',
+      useCORS: true,
+      windowWidth: 1077,
+    });
+
+    const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const maxW = PAGE_W - MARGIN * 2;
+    const maxH = PAGE_H - MARGIN * 2;
+    const ratio = canvas.width / canvas.height;
+    let w = maxW;
+    let h = w / ratio;
+    if (h > maxH) {
+      h = maxH;
+      w = h * ratio;
+    }
+    pdf.addImage(canvas.toDataURL('image/jpeg', 0.96), 'JPEG', MARGIN, MARGIN, w, h);
+    return pdf.output('blob');
+  } finally {
+    frame.remove();
+  }
+}
+
+const slipFileName = (order) =>
+  `packing-slip-${String(order?.order_number || order?.id || 'order').replace(/[^A-Za-z0-9_-]+/g, '-')}.pdf`;
+
+/** Saves the slip as a landscape PDF. */
+export async function downloadTrackingSlipPdf(order, options = {}) {
+  const blob = await trackingSlipPdfBlob(order, options);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = slipFileName(order);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  return true;
+}
+
+/**
+ * Opens the landscape PDF in a new tab, ready to print. The tab is opened
+ * straight from the click so pop-up blockers allow it; if it still fails the
+ * slip is printed the old way.
+ */
+export async function printTrackingSlip(order, options = {}) {
+  if (typeof document === 'undefined') return false;
+  const tab = window.open('', '_blank');
+  try {
+    const blob = await trackingSlipPdfBlob(order, options);
+    const url = URL.createObjectURL(blob);
+    if (tab) {
+      tab.location.href = url;
+    } else {
+      window.location.assign(url);
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+    return true;
+  } catch (err) {
+    if (tab) tab.close();
+    return printTrackingSlipDirect(order, options);
+  }
+}
+
+/** Fallback: prints through a hidden same-origin iframe (browser print dialog). */
+export function printTrackingSlipDirect(order, options = {}) {
   if (typeof document === 'undefined') return false;
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');

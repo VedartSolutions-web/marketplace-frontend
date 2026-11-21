@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api, assetUrl, formatDate, inr } from '../api.js';
 import { Badge, EmptyState, Field, Icon, Modal, Spinner, useToast } from '../components/UI.jsx';
 
@@ -22,6 +22,36 @@ const publishLabel = (product) => {
   return state === 'live' ? 'Update on Shopify' : 'Publish to channel';
 };
 
+/**
+ * Rows of one seller that share a handle (and have options) are the variants of
+ * a single product, so they are listed as one product — like in Shopify.
+ */
+function groupProducts(products) {
+  const groups = new Map();
+  for (const product of products) {
+    const key = product.option_names?.length ? `${product.seller_id}:${product.handle}` : `single:${product.id}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(product);
+  }
+  return [...groups.entries()].map(([key, items]) => {
+    const lead = items.find((i) => i.shopify_product_id) || items[0];
+    const prices = items.map((i) => Number(i.price));
+    return {
+      key,
+      items,
+      lead,
+      isGroup: items.length > 1,
+      minPrice: Math.min(...prices),
+      maxPrice: Math.max(...prices),
+      stock: items.reduce((sum, i) => sum + Number(i.stock || 0), 0),
+      image: items.find((i) => i.image_url)?.image_url || '',
+      anyActive: items.some((i) => i.status === 'active'),
+      // One Shopify product backs the whole group: live if any variant is live.
+      live: items.find((i) => i.shopify_published_at) || null,
+    };
+  });
+}
+
 export default function AdminProducts() {
   const toast = useToast();
   const [data, setData] = useState({ products: [], sellers: [] });
@@ -30,6 +60,7 @@ export default function AdminProducts() {
   const [filters, setFilters] = useState({ search: '', seller: 'all', shopify: 'all' });
   const [detail, setDetail] = useState(null);
   const [publishing, setPublishing] = useState(null);
+  const [open, setOpen] = useState({});
 
   const load = async (next = filters) => {
     setLoading(true);
@@ -61,6 +92,7 @@ export default function AdminProducts() {
 
   const configured = Boolean(connection?.configuration?.configured);
   const products = data.products || [];
+  const groups = useMemo(() => groupProducts(products), [products]);
 
   const publish = async (product) => {
     setPublishing(product.id);
@@ -90,99 +122,7 @@ export default function AdminProducts() {
     }
   };
 
-  const updateFilter = (key) => (e) => setFilters((f) => ({ ...f, [key]: e.target.value }));
-
-  return (
-    <div className="page-fade">
-      <div className="page__head">
-        <div>
-          <h2>Seller products</h2>
-          <p>Every listing sellers have added. Review one, then publish it to your Shopify sales channel.</p>
-        </div>
-        <div className="page__actions">
-          <button type="button" className="btn btn--ghost" onClick={() => load()} disabled={loading}>
-            Refresh
-          </button>
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="card__body">
-          <div className="form-grid">
-            <Field label="Search" htmlFor="product_search">
-              <input
-                id="product_search"
-                className="input"
-                value={filters.search}
-                onChange={updateFilter('search')}
-                placeholder="Title, SKU or brand"
-              />
-            </Field>
-            <Field label="Seller" htmlFor="product_seller">
-              <select id="product_seller" className="input" value={filters.seller} onChange={updateFilter('seller')}>
-                <option value="all">All sellers</option>
-                {(data.sellers || []).map((seller) => (
-                  <option key={seller.id} value={seller.id}>
-                    {seller.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Shopify" htmlFor="product_shopify">
-              <select id="product_shopify" className="input" value={filters.shopify} onChange={updateFilter('shopify')}>
-                {SHOPIFY_FILTERS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-
-          {!configured ? (
-            <div className="alert alert--warn">
-              <Icon name="info" size={17} />
-              <p>
-                Shopify is not configured for this environment, so publishing is disabled. Add{' '}
-                <code>SHOPIFY_SHOP_DOMAIN</code> and <code>SHOPIFY_ACCESS_TOKEN</code> to the backend{' '}
-                <code>.env</code> to enable it.
-              </p>
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="card__head">
-          <div>
-            <h3>Catalogue</h3>
-            <p>{products.length} listing(s) match these filters.</p>
-          </div>
-        </div>
-        {loading && !products.length ? (
-          <Spinner label="Loading products…" />
-        ) : products.length === 0 ? (
-          <EmptyState
-            icon="box"
-            title="No products match"
-            text="Clear the filters or wait for sellers to add products."
-          />
-        ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Product</th>
-                  <th>Seller</th>
-                  <th>Status</th>
-                  <th className="table__num">Price</th>
-                  <th className="table__num">Stock</th>
-                  <th>Shopify</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {products.map((product) => (
+  const renderRow = (product) => (
                   <tr key={product.id}>
                     <td>
                       <div className="row" style={{ gap: 10, alignItems: 'center' }}>
@@ -252,7 +192,197 @@ export default function AdminProducts() {
                       </div>
                     </td>
                   </tr>
+  );
+
+  const updateFilter = (key) => (e) => setFilters((f) => ({ ...f, [key]: e.target.value }));
+
+  return (
+    <div className="page-fade">
+      <div className="page__head">
+        <div>
+          <h2>Seller products</h2>
+          <p>Every listing sellers have added. Review one, then publish it to your Shopify sales channel.</p>
+        </div>
+        <div className="page__actions">
+          <button type="button" className="btn btn--ghost" onClick={() => load()} disabled={loading}>
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card__body">
+          <div className="form-grid">
+            <Field label="Search" htmlFor="product_search">
+              <input
+                id="product_search"
+                className="input"
+                value={filters.search}
+                onChange={updateFilter('search')}
+                placeholder="Title, SKU or brand"
+              />
+            </Field>
+            <Field label="Seller" htmlFor="product_seller">
+              <select id="product_seller" className="input" value={filters.seller} onChange={updateFilter('seller')}>
+                <option value="all">All sellers</option>
+                {(data.sellers || []).map((seller) => (
+                  <option key={seller.id} value={seller.id}>
+                    {seller.name}
+                  </option>
                 ))}
+              </select>
+            </Field>
+            <Field label="Shopify" htmlFor="product_shopify">
+              <select id="product_shopify" className="input" value={filters.shopify} onChange={updateFilter('shopify')}>
+                {SHOPIFY_FILTERS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+
+          {!configured ? (
+            <div className="alert alert--warn">
+              <Icon name="info" size={17} />
+              <p>
+                Shopify is not configured for this environment, so publishing is disabled. Add{' '}
+                <code>SHOPIFY_SHOP_DOMAIN</code> and <code>SHOPIFY_ACCESS_TOKEN</code> to the backend{' '}
+                <code>.env</code> to enable it.
+              </p>
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card__head">
+          <div>
+            <h3>Catalogue</h3>
+            <p>
+              {groups.length} product(s)
+              {products.length !== groups.length ? ` · ${products.length} variants` : ''} match these filters.
+            </p>
+          </div>
+        </div>
+        {loading && !products.length ? (
+          <Spinner label="Loading products…" />
+        ) : products.length === 0 ? (
+          <EmptyState
+            icon="box"
+            title="No products match"
+            text="Clear the filters or wait for sellers to add products."
+          />
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Seller</th>
+                  <th>Status</th>
+                  <th className="table__num">Price</th>
+                  <th className="table__num">Stock</th>
+                  <th>Shopify</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {groups.map((group) => {
+                  if (!group.isGroup) return renderRow(group.items[0]);
+                  const { lead } = group;
+                  const expanded = Boolean(open[group.key]);
+                  const state = shopifyState(group.live || lead);
+                  const shared = group.live || lead;
+                  return (
+                    <Fragment key={group.key}>
+                      <tr
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => setOpen((o) => ({ ...o, [group.key]: !o[group.key] }))}
+                      >
+                        <td>
+                          <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+                            {group.image ? (
+                              <img className="thumb" src={assetUrl(group.image)} alt="" loading="lazy" />
+                            ) : (
+                              <span className="thumb thumb--empty"><Icon name="box" size={16} /></span>
+                            )}
+                            <div>
+                              <strong>{lead.title}</strong>
+                              <div className="tiny muted">
+                                {expanded ? '▾' : '▸'} {group.items.length} variants
+                                {lead.category_name ? ` · ${lead.category_name}` : ''}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          {lead.seller_name || '—'}
+                          <div className="tiny muted">{lead.seller_email}</div>
+                        </td>
+                        <td><Badge status={group.anyActive ? 'active' : lead.status} /></td>
+                        <td className="table__num">
+                          {group.minPrice === group.maxPrice ? inr(group.minPrice) : `${inr(group.minPrice)} – ${inr(group.maxPrice)}`}
+                        </td>
+                        <td className="table__num">{group.stock}</td>
+                        <td>
+                          {state === 'live' ? (
+                            <>
+                              <span className="badge badge--shopify">Live on channel</span>
+                              <div className="tiny muted">since {formatDate(shared.shopify_published_at)}</div>
+                            </>
+                          ) : state === 'waiting' ? (
+                            <>
+                              <span className="badge badge--pending">Waiting to publish</span>
+                              <div className="tiny muted">in Shopify, not on the channel</div>
+                            </>
+                          ) : (
+                            <>
+                              <span className="badge badge--draft">Not on Shopify</span>
+                              <div className="tiny muted">no store copy yet</div>
+                            </>
+                          )}
+                        </td>
+                        <td onClick={(e) => e.stopPropagation()}>
+                          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="btn btn--outline btn--sm"
+                              onClick={() => setDetail({ ...lead, __variants: group.items })}
+                            >
+                              View details
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn--primary btn--sm"
+                              disabled={!configured || publishing === lead.id}
+                              onClick={() => publish(lead)}
+                            >
+                              {publishing === lead.id ? 'Publishing…' : publishLabel(shared)}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                      {expanded
+                        ? group.items.map((item) => (
+                            <tr key={item.id} style={{ background: 'var(--surface-2)' }}>
+                              <td style={{ paddingLeft: 56 }}>
+                                <strong>{item.variant_label || item.title}</strong>
+                                <div className="tiny muted">SKU {item.sku}</div>
+                              </td>
+                              <td />
+                              <td><Badge status={item.status} /></td>
+                              <td className="table__num">{inr(item.price)}</td>
+                              <td className="table__num">{item.stock}</td>
+                              <td />
+                              <td />
+                            </tr>
+                          ))
+                        : null}
+                    </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -263,7 +393,7 @@ export default function AdminProducts() {
         open={Boolean(detail)}
         onClose={() => setDetail(null)}
         title={detail?.title || 'Product details'}
-        subtitle={detail ? `Sold by ${detail.seller_name || 'a seller'} · SKU ${detail.sku}` : ''}
+        subtitle={detail ? `Sold by ${detail.seller_name || 'a seller'}${detail.__variants?.length > 1 ? ` · ${detail.__variants.length} variants` : ` · SKU ${detail.sku}`}` : ''}
         footer={
           <>
             <button type="button" className="btn btn--ghost" onClick={() => setDetail(null)}>
@@ -297,6 +427,48 @@ export default function AdminProducts() {
               <p className="small muted">This product has no images yet.</p>
             )}
 
+            {detail.__variants?.length > 1 ? (
+              <div>
+                <div className="tiny muted" style={{ marginBottom: 4 }}>
+                  {detail.__variants.length} variants ({(detail.option_names || []).join(' / ')})
+                </div>
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr><th>Variant</th><th>SKU</th><th className="table__num">Price</th><th className="table__num">Stock</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                      {detail.__variants.map((v) => (
+                        <tr key={v.id}>
+                          <td>{v.variant_label || v.title}</td>
+                          <td>{v.sku}</td>
+                          <td className="table__num">{inr(v.price)}</td>
+                          <td className="table__num">{v.stock}</td>
+                          <td><Badge status={v.status} /></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
+
+            {(detail.metafields || []).length ? (
+              <div>
+                <div className="tiny muted" style={{ marginBottom: 4 }}>Metafields</div>
+                <div className="form-grid">
+                  {detail.metafields.map((m) => (
+                    <div key={`${m.namespace}.${m.key}`}>
+                      <div className="tiny muted">{m.namespace}.{m.key}</div>
+                      <strong style={{ overflowWrap: 'anywhere' }}>
+                        {String(m.value).length > 60 ? `${String(m.value).slice(0, 60)}…` : String(m.value)}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
             <div className="form-grid">
               <div>
                 <div className="tiny muted">Category</div>
@@ -308,15 +480,22 @@ export default function AdminProducts() {
               </div>
               <div>
                 <div className="tiny muted">Price</div>
-                <strong>{inr(detail.price)}</strong>
+                <strong>
+                  {detail.__variants?.length > 1
+                    ? (() => {
+                        const p = detail.__variants.map((v) => Number(v.price));
+                        return Math.min(...p) === Math.max(...p) ? inr(p[0]) : `${inr(Math.min(...p))} – ${inr(Math.max(...p))}`;
+                      })()
+                    : inr(detail.price)}
+                </strong>
               </div>
               <div>
                 <div className="tiny muted">Compare at</div>
-                <strong>{detail.compare_at_price ? inr(detail.compare_at_price) : '—'}</strong>
+                <strong>{detail.__variants?.length > 1 ? 'Per variant' : detail.compare_at_price ? inr(detail.compare_at_price) : '—'}</strong>
               </div>
               <div>
                 <div className="tiny muted">Stock</div>
-                <strong>{detail.stock}</strong>
+                <strong>{detail.__variants?.length > 1 ? detail.__variants.reduce((sum, v) => sum + Number(v.stock || 0), 0) : detail.stock}</strong>
               </div>
               <div>
                 <div className="tiny muted">GST</div>
