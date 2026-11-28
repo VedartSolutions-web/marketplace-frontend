@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
-import { formatDate } from '../api.js';
-import { Icon } from '../components/UI.jsx';
+import { formatDate, openDocument } from '../api.js';
+import { Icon, useToast } from '../components/UI.jsx';
 
 function mask(value) {
   if (!value) return '—';
@@ -12,12 +12,13 @@ function mask(value) {
 
 export default function SellerSettings() {
   const { user, profile, profileComplete } = useAuth();
+  const toast = useToast();
 
   return (
     <div className="page-fade">
       <div className="page__head">
         <div>
-          <h2>Profile</h2>
+          <h2>Settings</h2>
           <p>Your store profile, fulfilment preference and payout account.</p>
         </div>
         <div className="page__actions">
@@ -50,8 +51,34 @@ export default function SellerSettings() {
               <dl className="detail-list">
                 <div className="detail-list__row"><dt>Business name</dt><dd>{profile?.business_name || '—'}</dd></div>
                 <div className="detail-list__row"><dt>Business type</dt><dd>{profile?.business_type || '—'}</dd></div>
-                <div className="detail-list__row"><dt>GSTIN</dt><dd className="mono">{profile?.gstin || '—'}</dd></div>
                 <div className="detail-list__row"><dt>PAN</dt><dd className="mono">{profile?.pan || '—'}</dd></div>
+                <div className="detail-list__row">
+                  <dt>PAN card</dt>
+                  <dd>
+                    {profile?.has_pan_document ? (
+                      <button type="button" className="link-btn" onClick={() => openDocument('/seller/documents/pan').catch((e) => toast.error(e.message))}>
+                        View {profile.pan_document_name || 'document'}
+                      </button>
+                    ) : (
+                      <span className="muted">Not uploaded</span>
+                    )}
+                  </dd>
+                </div>
+                <div className="detail-list__row"><dt>GSTIN</dt><dd className="mono">{profile?.gstin || 'Not registered'}</dd></div>
+                {profile?.gstin ? (
+                  <div className="detail-list__row">
+                    <dt>GST certificate</dt>
+                    <dd>
+                      {profile?.has_gst_document ? (
+                        <button type="button" className="link-btn" onClick={() => openDocument('/seller/documents/gst').catch((e) => toast.error(e.message))}>
+                          View {profile.gst_document_name || 'document'}
+                        </button>
+                      ) : (
+                        <span className="muted">Not uploaded</span>
+                      )}
+                    </dd>
+                  </div>
+                ) : null}
                 <div className="detail-list__row">
                   <dt>Registered address</dt>
                   <dd style={{ maxWidth: '58%' }}>
@@ -73,7 +100,7 @@ export default function SellerSettings() {
               <dl className="detail-list">
                 <div className="detail-list__row">
                   <dt>Fulfilment</dt>
-                  <dd>{profile?.shipping_mode === 'mechitrakar' ? 'Mechitrakar picks up & ships' : 'Seller ships (default)'}</dd>
+                  <dd>{profile?.shipping_mode === 'mechitrakar' ? 'MeChitrakar picks up & ships' : 'Seller ships (default)'}</dd>
                 </div>
                 <div className="detail-list__row">
                   <dt>Pickup contact</dt>

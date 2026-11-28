@@ -1,0 +1,80 @@
+/*
+ * Login / registration on phones and small tablets:
+ *   1. logo header   2. the form card   3. the "why sell with us" details
+ * On desktop the original two-column layout (details left, form right) is kept.
+ * The selectors start with .auth so they win over the older mobile rules in
+ * styles.css that hid the details panel.
+ */
+@media (max-width: 900px) {
+  .auth {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    background: var(--bg);
+  }
+
+  /* Let the pieces of the brand panel be ordered individually. */
+  .auth .auth__brand {
+    display: contents;
+  }
+
+  .auth .auth__brand::after {
+    display: none;
+  }
+
+  /* 1 — logo at the top */
+  .auth .auth__logo {
+    order: 1;
+    justify-content: center;
+    padding: 22px 18px 62px;
+    font-size: 14px;
+    background:
+      radial-gradient(700px 260px at 50% -40%, rgba(255, 106, 26, 0.28), transparent 70%),
+      linear-gradient(165deg, #101b26, #0a1118 80%);
+  }
+
+  /* 2 — the login / registration form, overlapping the logo header a little */
+  .auth .auth__panel {
+    order: 2;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    min-height: 0;
+    margin-top: -40px;
+    padding: 0 16px 28px;
+    position: relative;
+    z-index: 1;
+    background: #0e1822;
+  }
+
+  /* 3 — details, as on desktop, below the form */
+  .auth .auth__story {
+    order: 3;
+    padding: 34px 22px 6px;
+    background: linear-gradient(165deg, #101b26, #0a1118 85%);
+  }
+
+  .auth .auth__story h1 {
+    font-size: 24px;
+    margin: 0 0 12px;
+    max-width: none;
+  }
+
+  .auth .auth__story > p {
+    max-width: none;
+    font-size: 14px;
+  }
+
+  .auth .auth__story .auth__points {
+    margin-top: 20px;
+    max-width: none;
+  }
+
+  .auth .auth__meta {
+    order: 4;
+    margin: 0;
+    padding: 14px 22px 28px;
+    text-align: center;
+    background: #0a1118;
+  }
+}

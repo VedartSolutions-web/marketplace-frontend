@@ -57,7 +57,7 @@ export default function Payouts() {
           <div className="alert alert--success">
             <Icon name="checkCircle" size={17} />
             <p>
-              Mechitrakar charges a platform fee of <strong>{data?.platform_fee_percent ? `${data.platform_fee_percent}%` : 'the agreed rate'}</strong> on
+              MeChitrakar charges a platform fee of <strong>{data?.platform_fee_percent ? `${data.platform_fee_percent}%` : 'the agreed rate'}</strong> on
               product value. There are no shipping, handling or payment-gateway deductions when you ship the order
               yourself.
             </p>

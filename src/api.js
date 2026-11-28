@@ -75,6 +75,32 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   return payload;
 }
 
+/**
+ * Opens a private file (KYC document) in a new tab. These need the login
+ * token, so a plain link would not work: fetch it, then show the blob. The tab
+ * is opened straight from the click so pop-up blockers allow it.
+ */
+export async function openDocument(path) {
+  const tab = window.open('', '_blank');
+  try {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/api${path}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      const payload = await res.json().catch(() => ({}));
+      throw new ApiError(payload.error || 'Could not open the document.', payload.code || 'ERROR', res.status);
+    }
+    const url = URL.createObjectURL(await res.blob());
+    if (tab) tab.location.href = url;
+    else window.location.assign(url);
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+  } catch (err) {
+    if (tab) tab.close();
+    throw err;
+  }
+}
+
 export const inr = (value, { decimals = 0 } = {}) => {
   const n = Number(value || 0);
   return `₹${n.toLocaleString('en-IN', {

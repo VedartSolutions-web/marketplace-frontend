@@ -117,7 +117,7 @@ export default function Login() {
         </form>
 
         <p className="auth-card__foot">
-          New to Mechitrakar? <Link to="/register">Create a seller account</Link>
+          New to MeChitrakar? <Link to="/register">Create a seller account</Link>
         </p>
 
         <div className="auth-demo">

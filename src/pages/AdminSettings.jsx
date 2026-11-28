@@ -132,7 +132,7 @@ export default function AdminSettings() {
               label="Mechitrakar shipping fee (₹)"
               htmlFor="mechitrakar_shipping_fee"
               required
-              tooltip="Added to the customer's order only when Mechitrakar fulfils it. Seller-fulfilled orders never carry this charge."
+              tooltip="Added to the customer's order only when MeChitrakar fulfils it. Seller-fulfilled orders never carry this charge."
             >
               <input
                 id="mechitrakar_shipping_fee"
@@ -165,7 +165,7 @@ export default function AdminSettings() {
             <div className="alert alert--info">
               <Icon name="percent" size={17} />
               <p>
-                On a {inr(exampleSubtotal)} order, the platform earns <strong>{inr(fee)}</strong>. With Mechitrakar
+                On a {inr(exampleSubtotal)} order, the platform earns <strong>{inr(fee)}</strong>. With MeChitrakar
                 fulfilment the customer pays <strong>{inr(shipApplied)}</strong> shipping
                 ({shipApplied === 0 ? 'free above threshold' : 'below free-shipping threshold'}).
               </p>

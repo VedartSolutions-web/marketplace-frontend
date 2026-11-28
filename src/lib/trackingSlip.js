@@ -300,16 +300,16 @@ export function trackingSlipHtml(order, { trackingNumber = '', carrier = '', sel
     </table>
 
     <div class="label-foot">
-      <div><div class="big">${esc((reference.source === 'courier' && carrierName ? carrierName : 'MECHITRAKAR').toUpperCase().slice(0, 14))}</div>
+      <div><div class="big">${esc((reference.source === 'courier' && carrierName ? carrierName : 'MeChitrakar').toUpperCase().slice(0, 14))}</div>
       <div class="soldon">Sold on: shop.mechitrakar.com</div></div>
-      <div class="by">${order?.fulfillment_by === 'mechitrakar' ? 'MECHITRAKAR' : 'SELLER'}</div>
+      <div class="by">${order?.fulfillment_by === 'mechitrakar' ? 'MeChitrakar' : 'SELLER'}</div>
     </div>
   </section>
 
   <!-- ============ TAX INVOICE ============ -->
   <section class="panel">
     <div class="inv-head">
-      <div class="logo">MECHITRAKAR<small>shop.mechitrakar.com</small></div>
+      <div class="logo">MeChitrakar<small>shop.mechitrakar.com</small></div>
       <div class="inv-title">Tax Invoice/Bill of Supply/Cash Memo<small>(Triplicate for Supplier)</small></div>
     </div>
 

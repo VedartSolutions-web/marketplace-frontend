@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, formatDate, inr } from '../api.js';
+import { api, formatDate, inr, openDocument } from '../api.js';
 import { Badge, EmptyState, Icon, Spinner, useToast } from '../components/UI.jsx';
 
 export default function AdminSellers() {
@@ -42,15 +42,15 @@ export default function AdminSellers() {
 
       <div className="grid-stats">
         <div className="stat stat--info">
-          <div className="stat__top"><span className="stat__label">Total sellers</span><span className="stat__icon"><Icon name="store" size={22} /></span></div>
+          <div className="stat__top"><span className="stat__label">Total sellers</span><span className="stat__icon"><Icon name="store" size={18} /></span></div>
           <div className="stat__value">{sellers.length}</div>
         </div>
         <div className="stat stat--ok">
-          <div className="stat__top"><span className="stat__label">Profiles complete</span><span className="stat__icon"><Icon name="checkCircle" size={22} /></span></div>
+          <div className="stat__top"><span className="stat__label">Profiles complete</span><span className="stat__icon"><Icon name="checkCircle" size={18} /></span></div>
           <div className="stat__value">{complete}</div>
         </div>
         <div className="stat stat--warn">
-          <div className="stat__top"><span className="stat__label">Pending onboarding</span><span className="stat__icon"><Icon name="alert" size={22} /></span></div>
+          <div className="stat__top"><span className="stat__label">Pending onboarding</span><span className="stat__icon"><Icon name="alert" size={18} /></span></div>
           <div className="stat__value">{sellers.length - complete}</div>
         </div>
       </div>
@@ -105,7 +105,26 @@ export default function AdminSellers() {
                     </td>
                     <td>
                       {s.business_name || <span className="muted">Not provided</span>}
-                      <div className="tiny muted mono">{s.gstin || 'GSTIN pending'}</div>
+                      <div className="tiny muted mono">PAN {s.pan || 'pending'}</div>
+                      <div className="tiny muted mono">{s.gstin ? `GSTIN ${s.gstin}` : 'No GSTIN'}</div>
+                      <div className="tiny" style={{ display: 'flex', gap: 10, marginTop: 2 }}>
+                        {s.has_pan_document ? (
+                          <button type="button" className="link-btn" onClick={() => openDocument(`/admin/sellers/${s.id}/documents/pan`).catch((e) => toast.error(e.message))}>
+                            PAN card
+                          </button>
+                        ) : (
+                          <span className="muted">PAN card missing</span>
+                        )}
+                        {s.gstin ? (
+                          s.has_gst_document ? (
+                            <button type="button" className="link-btn" onClick={() => openDocument(`/admin/sellers/${s.id}/documents/gst`).catch((e) => toast.error(e.message))}>
+                              GST certificate
+                            </button>
+                          ) : (
+                            <span className="muted">GST certificate missing</span>
+                          )
+                        ) : null}
+                      </div>
                       <div className="tiny muted">{[s.business_city, s.business_state].filter(Boolean).join(', ') || '—'}</div>
                     </td>
                     <td>
@@ -115,7 +134,7 @@ export default function AdminSellers() {
                     <td className="small">
                       {s.profile_status === 'complete'
                         ? s.shipping_mode === 'mechitrakar'
-                          ? 'Mechitrakar'
+                          ? 'MeChitrakar'
                           : 'Seller'
                         : '—'}
                     </td>

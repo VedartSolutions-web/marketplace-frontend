@@ -51,7 +51,7 @@ export default function AdminOrders() {
       <div className="page__head">
         <div>
           <h2>All orders</h2>
-          <p>Orders from shop.mechitrakar.com. Status changes for Mechitrakar-fulfilled orders happen here.</p>
+          <p>Orders from shop.mechitrakar.com. Status changes for MeChitrakar-fulfilled orders happen here.</p>
         </div>
       </div>
 
@@ -123,7 +123,7 @@ export default function AdminOrders() {
                       <td className="small">{sellers.join(', ') || '—'}</td>
                       <td>
                         <Badge status={isMechitrakar ? 'mechitrakar' : 'seller-fulfil'}>
-                          {isMechitrakar ? 'Mechitrakar' : 'Seller'}
+                          {isMechitrakar ? 'MeChitrakar' : 'Seller'}
                         </Badge>
                       </td>
                       <td className="table__num">

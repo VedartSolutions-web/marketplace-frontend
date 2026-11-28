@@ -142,7 +142,7 @@ export default function Products() {
           <p>
             {groups.length} product{groups.length === 1 ? '' : 's'}
             {products.length !== groups.length ? ` (${products.length} variants)` : ''} ·{' '}
-            {profile?.shipping_mode === 'mechitrakar' ? 'Fulfilled by Mechitrakar' : 'You ship these products'}
+            {profile?.shipping_mode === 'mechitrakar' ? 'Fulfilled by MeChitrakar' : 'You ship these products'}
           </p>
         </div>
         <div className="page__actions">

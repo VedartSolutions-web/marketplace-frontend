@@ -101,13 +101,13 @@ export default function Layout() {
           <span className="brand-mark">
             <img
               src={logo}
-              alt="Mechitrakar"
+              alt="MeChitrakar"
               width={40}
               height={40}
             />
           </span>
           <div>
-            <strong>MECHITRAKAR</strong>
+            <strong>MeChitrakar</strong>
             <span>{isAdmin ? 'Marketplace admin' : 'Seller Central'}</span>
           </div>
           <button type="button" className="icon-btn sidebar__close" onClick={() => setNavOpen(false)} aria-label="Close menu">

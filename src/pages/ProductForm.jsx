@@ -1206,7 +1206,7 @@ export default function ProductForm() {
                       <Icon name="percent" size={17} />
                       <p>
                         You receive the product value plus GST minus the platform fee. Shipping is charged to the
-                        buyer only when Mechitrakar fulfils the order.
+                        buyer only when MeChitrakar fulfils the order.
                       </p>
                     </div>
                   </div>
@@ -1265,7 +1265,7 @@ export default function ProductForm() {
                       <Icon name="truck" size={17} />
                       <p>
                         This product will be fulfilled by{' '}
-                        <strong>{profile?.shipping_mode === 'mechitrakar' ? 'Mechitrakar' : 'you'}</strong>. You can
+                        <strong>{profile?.shipping_mode === 'mechitrakar' ? 'MeChitrakar' : 'you'}</strong>. You can
                         change that in your seller profile.
                       </p>
                     </div>
@@ -1325,7 +1325,7 @@ export default function ProductForm() {
                         <div><span>Weight</span><strong>{form.weight_grams ? `${form.weight_grams} g` : '—'}</strong></div>
                       )}
                       <div><span>Status</span><strong>{form.status}</strong></div>
-                      <div><span>Fulfilment</span><strong>{profile?.shipping_mode === 'mechitrakar' ? 'Mechitrakar' : 'Seller'}</strong></div>
+                      <div><span>Fulfilment</span><strong>{profile?.shipping_mode === 'mechitrakar' ? 'MeChitrakar' : 'Seller'}</strong></div>
                     </div>
                   </div>
 
@@ -1400,7 +1400,7 @@ export default function ProductForm() {
             options={options}
             variants={variants}
             categoryName={selectedCategory?.name}
-            shippingLabel={profile?.shipping_mode === 'mechitrakar' ? 'Mechitrakar shipping' : 'Seller shipping'}
+            shippingLabel={profile?.shipping_mode === 'mechitrakar' ? 'MeChitrakar shipping' : 'Seller shipping'}
             metafieldRows={previewMetafields}
           />
         </div>

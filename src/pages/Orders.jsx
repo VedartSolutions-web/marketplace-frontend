@@ -94,7 +94,7 @@ export default function Orders() {
         </div>
         <div className="page__actions">
           <span className="badge badge--mechitrakar">
-            {orders.filter((o) => o.fulfillment_by === 'mechitrakar').length} Mechitrakar fulfilled
+            {orders.filter((o) => o.fulfillment_by === 'mechitrakar').length} MeChitrakar fulfilled
           </span>
           <span className="badge badge--seller-fulfil">
             {orders.filter((o) => o.fulfillment_by === 'seller').length} seller fulfilled
@@ -145,7 +145,7 @@ export default function Orders() {
                 {order.source === 'shopify' ? <Badge status="shopify">Shopify</Badge> : null}
                 <Badge status={order.items_status || order.status} />
                 <Badge status={order.fulfillment_by === 'mechitrakar' ? 'mechitrakar' : 'seller-fulfil'}>
-                  {order.fulfillment_by === 'mechitrakar' ? 'Mechitrakar ships' : 'You ship'}
+                  {order.fulfillment_by === 'mechitrakar' ? 'MeChitrakar ships' : 'You ship'}
                 </Badge>
                 <span className="muted">{formatDate(order.placed_at)}</span>
               </div>
@@ -209,7 +209,7 @@ export default function Orders() {
         allowedStatuses={SELLER_STATUSES}
         blockReason={
           selected?.fulfillment_by === 'mechitrakar'
-            ? 'This order is fulfilled by Mechitrakar. Our team updates the status here and you will see it change.'
+            ? 'This order is fulfilled by MeChitrakar. Our team updates the status here and you will see it change.'
             : ''
         }
       />
@@ -219,7 +219,7 @@ export default function Orders() {
       <div style={{ border: '1px solid #0000002f', padding: 10, borderRadius: 6, marginTop: 20 }}>
         <p className="muted tiny">
           <b>Statuses follow Shopify :</b> {SELLER_STATUSES.map((s) => `${titleCase(s)} (${ORDER_STATUS_HELP[s].toLowerCase()})`).join(' *** ')}.
-          Returns are recorded by the Mechitrakar team.
+          Returns are recorded by the MeChitrakar team.
         </p>
       </div>
     </div>

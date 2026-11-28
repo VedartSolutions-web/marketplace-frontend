@@ -78,7 +78,7 @@ export default function Register() {
           <Modal
             open={thankYou}
             onClose={() => navigate('/login')}
-            title="Thank you for joining Mechitrakar"
+            title="Thank you for joining MeChitrakar"
             subtitle="Your email is verified and your seller account is ready."
             size="sm"
             footer={
@@ -112,7 +112,7 @@ export default function Register() {
       <div className="auth-card">
         <div className="auth-card__head">
           <h2>Create your seller account</h2>
-          <p>Start selling on Mechitrakar in three steps.</p>
+          <p>Start selling on MeChitrakar in three steps.</p>
         </div>
 
         <form onSubmit={submit} noValidate>

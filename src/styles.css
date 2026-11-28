@@ -456,6 +456,9 @@ code,
   color: var(--muted);
   font-size: 13.5px;
   margin-top: 4px;
+  @media(max-width:749px){
+    font-size:10px;
+  }
 }
 
 .page__actions {
@@ -645,6 +648,9 @@ code,
 .field__hint {
   font-size: 11.5px;
   color: var(--muted);
+  @media(max-width:749px){
+    font-size:9px;
+  }
 }
 
 .field__error {
@@ -951,6 +957,10 @@ textarea.input {
   font-size: 13px;
   color: var(--muted);
   margin-bottom: 18px;
+  @media(max-width:749px){
+    font-size:10px;
+    margin-bottom: 10px;
+  }
 }
 
 .wizard__foot {

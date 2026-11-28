@@ -1,5 +1,6 @@
 import { Icon } from './UI.jsx';
-import logo from '../public/logo_tm.png'
+import logo from '../public/logo_tm.png';
+import '../auth-responsive.css';
 
 export default function AuthShell({ children }) {
   return (
@@ -14,10 +15,10 @@ export default function AuthShell({ children }) {
               height={40}
             />
           </span>
-          MECHITRAKAR
+          MeChitrakar
         </div>
 
-        <div>
+        <div className="auth__story">
           <h1>
             Sell industrial-grade gear to buyers across <em>India</em>.
           </h1>
@@ -29,7 +30,7 @@ export default function AuthShell({ children }) {
               <Icon name="checkCircle" size={17} /> Low platform fee, no hidden deductions
             </li>
             <li>
-              <Icon name="checkCircle" size={17} /> Sell with your own shipping or let Mechitrakar fulfil
+              <Icon name="checkCircle" size={17} /> Sell with your own shipping or let MeChitrakar fulfil
             </li>
             <li>
               <Icon name="checkCircle" size={17} /> Free onboarding packing kit for new sellers
@@ -40,7 +41,7 @@ export default function AuthShell({ children }) {
           </ul>
         </div>
 
-        <p className="auth__meta">© {new Date().getFullYear()} Mechitrakar · shop.mechitrakar.com</p>
+        <p className="auth__meta">© {new Date().getFullYear()} MeChitrakar · shop.mechitrakar.com</p>
       </section>
 
       <section className="auth__panel">{children}</section>

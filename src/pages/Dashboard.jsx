@@ -149,7 +149,7 @@ export default function Dashboard() {
                         <td>{o.seller_name || '—'}</td>
                         <td>
                           <Badge status={o.fulfillment_by === 'mechitrakar' ? 'mechitrakar' : 'seller-fulfil'}>
-                            {o.fulfillment_by === 'mechitrakar' ? 'Mechitrakar' : 'Seller'}
+                            {o.fulfillment_by === 'mechitrakar' ? 'MeChitrakar' : 'Seller'}
                           </Badge>
                         </td>
                         <td><Badge status={o.status} /></td>
@@ -226,7 +226,7 @@ export default function Dashboard() {
                   <>
                     <button type="button" className="quick-action" onClick={() => navigate('/admin/orders')}>
                       <span className="quick-action__icon"><Icon name="orders" size={20} /></span>
-                      <span><strong>Update order status</strong><span>Mechitrakar-fulfilled orders</span></span>
+                      <span><strong>Update order status</strong><span>MeChitrakar-fulfilled orders</span></span>
                       <Icon name="chevronRight" size={16} />
                     </button>
                     <button type="button" className="quick-action" onClick={() => navigate('/admin/sellers')}>
@@ -285,7 +285,7 @@ export default function Dashboard() {
                     <dd>{data.settings?.platform_fee_percent}%</dd>
                   </div>
                   <div className="detail-list__row">
-                    <dt>Mechitrakar shipping</dt>
+                    <dt>MeChitrakar shipping</dt>
                     <dd>{inr(data.settings?.mechitrakar_shipping_fee)}</dd>
                   </div>
                   <div className="detail-list__row">
@@ -310,7 +310,7 @@ export default function Dashboard() {
                     </div>
                     <div className="detail-list__row">
                       <dt>Shipping mode</dt>
-                      <dd>{profile?.shipping_mode === 'mechitrakar' ? 'Mechitrakar ships' : 'You ship'}</dd>
+                      <dd>{profile?.shipping_mode === 'mechitrakar' ? 'MeChitrakar ships' : 'You ship'}</dd>
                     </div>
                     <div className="detail-list__row">
                       <dt>Next payout</dt>
