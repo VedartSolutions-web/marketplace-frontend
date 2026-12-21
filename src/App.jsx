@@ -13,15 +13,20 @@ import SellerSettings from './pages/SellerSettings.jsx';
 import AdminProducts from './pages/AdminProducts.jsx';
 import AdminOrders from './pages/AdminOrders.jsx';
 import AdminSellers from './pages/AdminSellers.jsx';
+import AdminHsn from './pages/AdminHsn.jsx';
+import AdminProductTypes from './pages/AdminProductTypes.jsx';
 import AdminPayouts from './pages/AdminPayouts.jsx';
 import AdminSettings from './pages/AdminSettings.jsx';
 import AdminShopify from './pages/AdminShopify.jsx';
+import TrackOrder from './pages/TrackOrder.jsx';
 
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      {/* Public: buyers track orders here (linked from mechitrakar.com). */}
+      <Route path="/track" element={<TrackOrder />} />
 
       <Route element={<Layout />}>
         <Route path="/dashboard" element={<Dashboard />} />
@@ -36,6 +41,8 @@ export default function App() {
         <Route path="/admin/products" element={<AdminProducts />} />
         <Route path="/admin/orders" element={<AdminOrders />} />
         <Route path="/admin/sellers" element={<AdminSellers />} />
+        <Route path="/admin/hsn" element={<AdminHsn />} />
+        <Route path="/admin/product-types" element={<AdminProductTypes />} />
         <Route path="/admin/payouts" element={<AdminPayouts />} />
         <Route path="/admin/settings" element={<AdminSettings />} />
         <Route path="/admin/shopify" element={<AdminShopify />} />

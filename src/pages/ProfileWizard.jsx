@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { api, ApiError } from '../api.js';
 import { Field, Icon, Modal, Spinner, Stepper, useToast } from '../components/UI.jsx';
 import DocumentUpload from '../components/DocumentUpload.jsx';
+import { rateLabel, rateOptions } from '../lib/gst.js';
 
 const STEPS = [
   { key: 'business', label: 'Business info' },
@@ -28,12 +29,16 @@ const ALL_FIELDS = [
   'seller_designation', 'shipping_mode', 'pickup_contact_name', 'pickup_address', 'pickup_city',
   'pickup_state', 'pickup_pincode', 'pickup_phone', 'bank_account_name', 'bank_account_number',
   'bank_ifsc', 'bank_name', 'bank_address', 'bank_upi',
+  'shipping_partner', 'shipping_partner_name', 'shipping_api_email', 'shipping_api_secret',
 ];
 
 const STEP_FIELDS = {
   business: ['business_name', 'business_type', 'gstin', 'pan', 'business_address', 'business_city', 'business_state', 'business_pincode'],
   seller: ['seller_name', 'seller_phone', 'seller_alt_phone', 'seller_designation'],
-  shipping: ['shipping_mode', 'pickup_contact_name', 'pickup_address', 'pickup_city', 'pickup_state', 'pickup_pincode', 'pickup_phone'],
+  shipping: [
+    'shipping_mode', 'pickup_contact_name', 'pickup_address', 'pickup_city', 'pickup_state', 'pickup_pincode', 'pickup_phone',
+    'shipping_partner', 'shipping_partner_name', 'shipping_api_email', 'shipping_api_secret',
+  ],
   bank: ['bank_account_name', 'bank_account_number', 'bank_ifsc', 'bank_name', 'bank_address', 'bank_upi'],
   gst: [],
 };
@@ -41,7 +46,7 @@ const STEP_FIELDS = {
 const REQUIRED = {
   business: ['business_name', 'business_type', 'pan', 'business_address', 'business_city', 'business_state', 'business_pincode'],
   seller: ['seller_name', 'seller_phone'],
-  shipping: ['pickup_address', 'pickup_city', 'pickup_state', 'pickup_pincode', 'pickup_phone'],
+  shipping: ['pickup_address', 'pickup_city', 'pickup_state', 'pickup_pincode', 'pickup_phone', 'shipping_partner'],
   bank: ['bank_account_name', 'bank_account_number', 'bank_ifsc'],
   gst: [],
 };
@@ -62,6 +67,7 @@ const LABELS = {
   pickup_state: 'pickup state',
   pickup_pincode: 'pickup PIN code',
   pickup_phone: 'pickup phone',
+  shipping_partner: 'shipping partner',
   bank_account_name: 'account holder name',
   bank_account_number: 'account number',
   bank_ifsc: 'IFSC code',
@@ -93,6 +99,8 @@ const emptyForm = () => {
   for (const key of ALL_FIELDS) f[key] = '';
   f.shipping_mode = 'seller';
   f.gst_defaults = {};
+  f.hsn_defaults = {};
+  f.product_type_ids = [];
   return f;
 };
 
@@ -126,6 +134,21 @@ function validateStep(stepKey, form, profile) {
       errors.pickup_pincode = 'Enter a valid 6 digit PIN code.';
     }
   }
+  if (stepKey === 'shipping') {
+    if (!form.shipping_partner) errors.shipping_partner = 'Choose the courier you ship with.';
+    if (form.shipping_partner === 'other' && !form.shipping_partner_name.trim()) {
+      errors.shipping_partner_name = 'Enter the name of your courier.';
+    }
+    if (form.shipping_partner === 'shiprocket') {
+      const email = form.shipping_api_email.trim();
+      if (email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) {
+        errors.shipping_api_email = 'Enter a valid email address.';
+      }
+      if (form.shipping_api_secret && !email) {
+        errors.shipping_api_email = 'Enter the API user email that goes with this password.';
+      }
+    }
+  }
   if (stepKey === 'bank' && form.bank_ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(form.bank_ifsc.toUpperCase())) {
     errors.bank_ifsc = 'IFSC must be 11 characters, e.g. HDFC0001234.';
   }
@@ -150,12 +173,28 @@ export default function ProfileWizard() {
   const [sameAsBusiness, setSameAsBusiness] = useState(false);
   // IFSC check: 'idle' | 'checking' | 'verified' | 'error'. `verified` is the code that was checked.
   const [ifsc, setIfsc] = useState({ status: 'idle', message: '', verified: '' });
+  const [hsnList, setHsnList] = useState([]);
+  const [hsnModal, setHsnModal] = useState({ open: false, categoryId: null });
+  const [hsnForm, setHsnForm] = useState({ code: '', gst_rate: '18', description: '' });
+  const [hsnErrors, setHsnErrors] = useState({});
+  const [hsnSaving, setHsnSaving] = useState(false);
+  const [partners, setPartners] = useState([]);
+  const [productTypes, setProductTypes] = useState([]);
+  const [courierTesting, setCourierTesting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api('/seller/profile'), api('/categories')])
-      .then(([profileData, categoryData]) => {
+    Promise.all([
+      api('/seller/profile'),
+      api('/categories'),
+      api('/hsn'),
+      api('/seller/shipping-partners'),
+      api('/product-types').catch(() => ({ product_types: [] })),
+    ])
+      .then(([profileData, categoryData, hsnData, partnerData, typeData]) => {
         if (cancelled) return;
+        setPartners(partnerData.partners || []);
+        setProductTypes(typeData.product_types || []);
         const p = profileData.profile;
         setProfile(p);
         setCategories(categoryData.categories);
@@ -171,6 +210,20 @@ export default function ProfileWizard() {
           defaults[String(c.id)] = stored !== undefined && stored !== null ? Number(stored) : Number(c.gst_rate);
         }
         next.gst_defaults = defaults;
+        // Keep a seller's saved HSN selectable even if it was later removed from the list.
+        const list = [...hsnData.hsn];
+        const hsnDefaults = {};
+        for (const c of categoryData.categories) {
+          const saved = p.hsn_defaults?.[String(c.id)];
+          if (!saved) continue;
+          if (!list.some((h) => h.id === saved.id)) {
+            list.push({ id: saved.id, code: saved.code, description: saved.description, gst_rate: Number(saved.rate), custom: true });
+          }
+          hsnDefaults[String(c.id)] = saved.id;
+        }
+        next.hsn_defaults = hsnDefaults;
+        next.product_type_ids = Array.isArray(p.product_type_ids) ? p.product_type_ids.map(Number) : [];
+        setHsnList(list);
         setForm(next);
         if (p.bank_ifsc && p.bank_address) {
           setIfsc({ status: 'verified', message: p.bank_name || '', verified: String(p.bank_ifsc).toUpperCase() });
@@ -225,6 +278,104 @@ export default function ProfileWizard() {
     }
   };
 
+  // Picking an HSN also sets the category's default GST rate from that HSN.
+  const chooseHsn = (categoryId, value) => {
+    if (value === '__other') {
+      setHsnForm({ code: '', gst_rate: '18', description: '' });
+      setHsnErrors({});
+      setHsnModal({ open: true, categoryId });
+      return;
+    }
+    setForm((f) => {
+      const hsnDefaults = { ...f.hsn_defaults };
+      if (!value) {
+        delete hsnDefaults[String(categoryId)];
+        return { ...f, hsn_defaults: hsnDefaults };
+      }
+      const hsn = hsnList.find((h) => String(h.id) === String(value));
+      hsnDefaults[String(categoryId)] = hsn.id;
+      return {
+        ...f,
+        hsn_defaults: hsnDefaults,
+        gst_defaults: { ...f.gst_defaults, [String(categoryId)]: hsn.gst_rate },
+      };
+    });
+  };
+
+  // "Other": the seller adds an HSN that is not in the list, then it is selected.
+  const saveCustomHsn = async () => {
+    const errs = {};
+    if (!/^\d{4}(\d{2}|\d{4})?$/.test(hsnForm.code)) errs.code = 'HSN code must be 4, 6 or 8 digits, e.g. 6109.';
+    if (hsnForm.description.trim().length < 3) errs.description = 'Add a short description of the goods.';
+    if (Object.keys(errs).length) {
+      setHsnErrors(errs);
+      return;
+    }
+    setHsnSaving(true);
+    try {
+      const data = await api('/hsn', {
+        method: 'POST',
+        body: { code: hsnForm.code, gst_rate: Number(hsnForm.gst_rate), description: hsnForm.description },
+      });
+      setHsnList((list) => [...list, data.hsn]);
+      setForm((f) => ({
+        ...f,
+        hsn_defaults: { ...f.hsn_defaults, [String(hsnModal.categoryId)]: data.hsn.id },
+        gst_defaults: { ...f.gst_defaults, [String(hsnModal.categoryId)]: data.hsn.gst_rate },
+      }));
+      setHsnModal({ open: false, categoryId: null });
+      toast.success(`HSN ${data.hsn.code} added and selected.`);
+    } catch (err) {
+      setHsnErrors({ code: err.message });
+    } finally {
+      setHsnSaving(false);
+    }
+  };
+
+  // Product types the seller sells: picked per category, shown first when adding products.
+  const toggleType = (typeId) =>
+    setForm((f) => ({
+      ...f,
+      product_type_ids: f.product_type_ids.includes(typeId)
+        ? f.product_type_ids.filter((x) => x !== typeId)
+        : [...f.product_type_ids, typeId],
+    }));
+  const setCategoryTypes = (categoryId, on) =>
+    setForm((f) => {
+      const ids = productTypes.filter((t) => t.category_id === categoryId).map((t) => t.id);
+      const rest = f.product_type_ids.filter((x) => !ids.includes(x));
+      return { ...f, product_type_ids: on ? [...rest, ...ids] : rest };
+    });
+
+  // Re-checks the saved courier credentials with the courier.
+  const testCourier = async () => {
+    setCourierTesting(true);
+    try {
+      const data = await api('/seller/shipping-partner/test', { method: 'POST' });
+      setProfile(data.profile);
+      updateProfileState(data.profile);
+      toast.success(data.message || 'Connected.');
+    } catch (err) {
+      toast.error(err.message);
+      api('/seller/profile').then((d) => setProfile(d.profile)).catch(() => {});
+    } finally {
+      setCourierTesting(false);
+    }
+  };
+
+  const choosePartner = (e) => {
+    const value = e.target.value;
+    setForm((f) => ({
+      ...f,
+      shipping_partner: value,
+      // Credentials belong to one courier: start empty when it changes.
+      ...(value !== (profile?.shipping_partner || '')
+        ? { shipping_api_email: '', shipping_api_secret: '' }
+        : { shipping_api_email: profile?.shipping_api_email || '' }),
+    }));
+    setErrors((prev) => ({ ...prev, shipping_partner: undefined, shipping_api_email: undefined }));
+  };
+
   const applyBusinessToPickup = () => {
 
     setForm((f) => ({
@@ -255,10 +406,16 @@ export default function ProfileWizard() {
         payload.pan = form.pan ? form.pan.toUpperCase() : '';
       }
       if (currentKey === 'bank') payload.bank_ifsc = form.bank_ifsc.toUpperCase();
-      if (currentKey === 'gst') payload.gst_defaults = form.gst_defaults;
+      if (currentKey === 'gst') {
+        payload.gst_defaults = form.gst_defaults;
+        payload.hsn_defaults = form.hsn_defaults;
+        payload.product_type_ids = form.product_type_ids;
+      }
     }
 
     const data = await api('/seller/profile', { method: 'PUT', body: payload });
+    // The courier secret is stored encrypted on the server; don't keep it here.
+    setForm((f) => ({ ...f, shipping_api_secret: '' }));
     setProfile(data.profile);
     updateProfileState(data.profile);
     return data;
@@ -342,6 +499,10 @@ export default function ProfileWizard() {
   }
 
   const isLast = step === STEPS.length - 1;
+  const selectedPartner = partners.find((p) => p.key === form.shipping_partner) || null;
+  // Saved credentials belong to the courier that is saved, not one just picked.
+  const savedCourier =
+    Boolean(profile?.has_shipping_api_secret) && profile?.shipping_partner === form.shipping_partner;
 
   const panInfo = PAN_INFO[form.business_type] || PAN_DEFAULT;
 
@@ -528,6 +689,100 @@ export default function ProfileWizard() {
                   </div>
                 </div>
 
+                <p className="section-title">Shipping partner</p>
+                <div className="form-grid">
+                  <Field
+                    label="Courier / shipping partner"
+                    htmlFor="shipping_partner"
+                    required
+                    error={errors.shipping_partner}
+                    tooltip="The courier or shipping platform you book your shipments with. Customers track their orders through it on the MeChitrakar Track Order page."
+                  >
+                    <select id="shipping_partner" className="input" value={form.shipping_partner} onChange={choosePartner}>
+                      <option value="">Select shipping partner</option>
+                      {partners.map((p) => (
+                        <option key={p.key} value={p.key}>
+                          {p.label}{p.live_tracking ? ' — live tracking' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  {form.shipping_partner === 'other' ? (
+                    <Field label="Courier name" htmlFor="shipping_partner_name" required error={errors.shipping_partner_name}>
+                      <input id="shipping_partner_name" className="input" value={form.shipping_partner_name} onChange={set('shipping_partner_name')} placeholder="e.g. Shree Maruti Courier" maxLength={80} />
+                    </Field>
+                  ) : null}
+
+                  {selectedPartner && !selectedPartner.live_tracking ? (
+                    <div className="field field--full">
+                      <div className="alert alert--info">
+                        <Icon name="info" size={17} />
+                        <p>
+                          When you mark an order as shipped, enter its AWB / tracking number. Customers will see it on the
+                          Track Order page with a link to {selectedPartner.key === 'other' ? 'your courier' : selectedPartner.label}&apos;s
+                          tracking site.
+                        </p>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {selectedPartner?.live_tracking ? (
+                    <>
+                      <div className="field field--full">
+                        <div className="alert alert--info">
+                          <Icon name="truck" size={17} />
+                          <p>
+                            Optional, but recommended: connect your {selectedPartner.label} account so customers see live
+                            tracking updates for every shipment.{' '}
+                            {selectedPartner.key === 'shiprocket'
+                              ? 'In Shiprocket go to Settings → API → Configure → Create an API User, and enter that user here (not your normal Shiprocket login).'
+                              : 'Use the API token from your Delhivery account (ask your Delhivery account manager if you cannot find it).'}
+                          </p>
+                        </div>
+                      </div>
+                      {selectedPartner.credentials.includes('email') ? (
+                        <Field label="API user email" htmlFor="shipping_api_email" error={errors.shipping_api_email} tooltip="The email of the API user you created in Shiprocket.">
+                          <input id="shipping_api_email" className="input" type="email" autoComplete="off" value={form.shipping_api_email} onChange={set('shipping_api_email')} placeholder="api@yourbusiness.in" />
+                        </Field>
+                      ) : null}
+                      <Field
+                        label={selectedPartner.key === 'shiprocket' ? 'API user password' : 'API token'}
+                        htmlFor="shipping_api_secret"
+                        error={errors.shipping_api_secret}
+                        tooltip="Stored encrypted and only used to fetch tracking updates. It is never shown again, even to you."
+                      >
+                        <input
+                          id="shipping_api_secret"
+                          className="input"
+                          type="password"
+                          autoComplete="new-password"
+                          value={form.shipping_api_secret}
+                          onChange={set('shipping_api_secret')}
+                          placeholder={savedCourier ? 'Saved — leave blank to keep it' : selectedPartner.key === 'shiprocket' ? 'API user password' : 'Paste your API token'}
+                        />
+                      </Field>
+                      {savedCourier ? (
+                        <div className="field field--full">
+                          <div className="row-between">
+                            {profile?.shipping_api_verified_at ? (
+                              <p className="tiny" style={{ color: 'var(--ok)', display: 'flex', gap: 5, alignItems: 'center' }}>
+                                <Icon name="checkCircle" size={14} /> Connected — live tracking is on.
+                              </p>
+                            ) : (
+                              <p className="tiny" style={{ color: 'var(--warn)', display: 'flex', gap: 5, alignItems: 'center' }}>
+                                <Icon name="alert" size={14} /> {profile?.shipping_api_error || 'Not checked yet.'}
+                              </p>
+                            )}
+                            <button type="button" className="btn btn--outline btn--sm" onClick={testCourier} disabled={courierTesting}>
+                              {courierTesting ? 'Checking…' : 'Test connection'}
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+                    </>
+                  ) : null}
+                </div>
+
                 <div className="row-between">
                   <p className="section-title">Pickup address</p>
                   <label className="check-row">
@@ -625,8 +880,10 @@ export default function ProfileWizard() {
                 <div className="alert alert--info">
                   <Icon name="percent" size={17} />
                   <p>
-                    Set the default GST rate for each category. New products inherit this rate — you can always
-                    override it on an individual product.
+                    Tick the product types you sell in each category. Every type has its own HSN code and GST rate, so
+                    when you add a product and pick its type, both are filled in for you. For products that fit no
+                    type, choose a default HSN code and rate per category below (pick &quot;Other&quot; to add an HSN
+                    that is not listed).
                   </p>
                 </div>
                 <div className="table-wrap" style={{ border: '1px solid var(--line)', borderRadius: 12 }}>
@@ -635,38 +892,117 @@ export default function ProfileWizard() {
                       <tr>
                         <th>Category</th>
                         <th>Category GST rate</th>
-                        <th style={{ width: 190 }}>Your default rate</th>
+                        <th style={{ minWidth: 260 }}>Default HSN code</th>
+                        <th style={{ width: 150 }}>Your default rate</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {categories.map((c) => (
-                        <tr key={c.id}>
-                          <td><strong>{c.name}</strong></td>
-                          <td className="muted">{c.gst_rate}%</td>
-                          <td>
-                            <select
-                              className="input"
-                              value={form.gst_defaults[String(c.id)] ?? c.gst_rate}
-                              onChange={(e) =>
-                                setForm((f) => ({
-                                  ...f,
-                                  gst_defaults: { ...f.gst_defaults, [String(c.id)]: Number(e.target.value) },
-                                }))
-                              }
-                              aria-label={`Default GST for ${c.name}`}
-                            >
-                              {[0, 5, 12, 18, 28].map((r) => (
-                                <option key={r} value={r}>{r}%</option>
-                              ))}
-                            </select>
-                          </td>
-                        </tr>
-                      ))}
+                      {categories.map((c) => {
+                        const hsnId = form.hsn_defaults[String(c.id)];
+                        const hsn = hsnList.find((h) => h.id === hsnId);
+                        const types = productTypes.filter((t) => t.category_id === c.id);
+                        const chosen = types.filter((t) => form.product_type_ids.includes(t.id)).length;
+                        return (
+                          <Fragment key={c.id}>
+                          {types.length ? (
+                            <tr className="type-row">
+                              <td colSpan={4}>
+                                <div className="type-row__head">
+                                  <strong>{c.name}</strong>
+                                  <span className="muted small">
+                                    {chosen ? `${chosen} of ${types.length} selected` : 'What do you sell here?'}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="link-btn"
+                                    onClick={() => setCategoryTypes(c.id, chosen < types.length)}
+                                  >
+                                    {chosen < types.length ? 'Select all' : 'Clear'}
+                                  </button>
+                                </div>
+                                <div className="type-chips" role="group" aria-label={`Product types in ${c.name}`}>
+                                  {types.map((t) => {
+                                    const on = form.product_type_ids.includes(t.id);
+                                    return (
+                                      <button
+                                        key={t.id}
+                                        type="button"
+                                        className={`type-chip ${on ? 'type-chip--on' : ''}`}
+                                        aria-pressed={on}
+                                        onClick={() => toggleType(t.id)}
+                                        title={t.note || undefined}
+                                      >
+                                        <span className="type-chip__check">{on ? <Icon name="check" size={12} /> : null}</span>
+                                        <span>
+                                          <span className="type-chip__name">{t.name}</span>
+                                          <span className="type-chip__meta">
+                                            HSN {t.hsn_code} · {rateLabel(t)}
+                                          </span>
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </td>
+                            </tr>
+                          ) : null}
+                          <tr>
+                            <td>
+                              {types.length ? <span className="muted small">Other {c.name} products</span> : <strong>{c.name}</strong>}
+                            </td>
+                            <td className="muted">{c.gst_rate}%</td>
+                            <td>
+                              <select
+                                className="input"
+                                value={hsnId ?? ''}
+                                onChange={(e) => chooseHsn(c.id, e.target.value)}
+                                aria-label={`HSN code for ${c.name}`}
+                              >
+                                <option value="">Select HSN code…</option>
+                                {hsnList.map((h) => (
+                                  <option key={h.id} value={h.id}>
+                                    {h.code} — {h.description.length > 60 ? `${h.description.slice(0, 60)}…` : h.description} ({h.gst_rate}%)
+                                    {h.custom ? ' · yours' : ''}
+                                  </option>
+                                ))}
+                                <option value="__other">Other — add HSN manually…</option>
+                              </select>
+                              {hsn ? <div className="tiny muted" style={{ marginTop: 4 }}>{hsn.description}</div> : null}
+                            </td>
+                            <td>
+                              {hsn ? (
+                                <>
+                                  <strong>{hsn.gst_rate}%</strong>
+                                  <div className="tiny muted">from HSN {hsn.code}</div>
+                                </>
+                              ) : (
+                                <select
+                                  className="input"
+                                  value={form.gst_defaults[String(c.id)] ?? c.gst_rate}
+                                  onChange={(e) =>
+                                    setForm((f) => ({
+                                      ...f,
+                                      gst_defaults: { ...f.gst_defaults, [String(c.id)]: Number(e.target.value) },
+                                    }))
+                                  }
+                                  aria-label={`Default GST for ${c.name}`}
+                                >
+                                  {rateOptions(form.gst_defaults[String(c.id)] ?? c.gst_rate).map((o) => (
+                                    <option key={o.value} value={o.value}>{o.label}</option>
+                                  ))}
+                                </select>
+                              )}
+                            </td>
+                          </tr>
+                          </Fragment>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
                 <p className="form-note">
-                  Need a different rate for a specific product? Change it while adding that product.
+                  Rates follow GST 2.0 (from 22 Sep 2025). If your CA advises a different HSN for a product, choose
+                  &quot;Other&quot; as its type when adding it and set the rate there.
                 </p>
               </div>
             ) : null}
@@ -692,6 +1028,35 @@ export default function ProfileWizard() {
           </div>
         </div>
       </div>
+
+      <Modal
+        open={hsnModal.open}
+        onClose={() => setHsnModal({ open: false, categoryId: null })}
+        title="Add an HSN code"
+        subtitle="Use this when your HSN is not in the list. Only you will see it."
+        footer={
+          <>
+            <button type="button" className="btn btn--ghost" onClick={() => setHsnModal({ open: false, categoryId: null })}>Cancel</button>
+            <button type="button" className="btn btn--primary" onClick={saveCustomHsn} disabled={hsnSaving}>
+              {hsnSaving ? 'Saving…' : 'Save and select'}
+            </button>
+          </>
+        }
+      >
+        <div className="form-grid">
+          <Field label="HSN code" htmlFor="new_hsn_code" required error={hsnErrors.code} hint="4, 6 or 8 digits, e.g. 6109">
+            <input id="new_hsn_code" className="input" value={hsnForm.code} inputMode="numeric" maxLength={8} placeholder="6109" onChange={(e) => setHsnForm((f) => ({ ...f, code: e.target.value.replace(/\D/g, '') }))} />
+          </Field>
+          <Field label="GST rate" htmlFor="new_hsn_rate" required tooltip="The GST rate that applies to this HSN code.">
+            <select id="new_hsn_rate" className="input" value={hsnForm.gst_rate} onChange={(e) => setHsnForm((f) => ({ ...f, gst_rate: e.target.value }))}>
+              {rateOptions(hsnForm.gst_rate).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </Field>
+          <Field label="HSN description" htmlFor="new_hsn_description" required error={hsnErrors.description} className="field--full">
+            <textarea id="new_hsn_description" className="input" rows={2} maxLength={200} value={hsnForm.description} placeholder="e.g. T-shirts, knitted or crocheted" onChange={(e) => setHsnForm((f) => ({ ...f, description: e.target.value }))} />
+          </Field>
+        </div>
+      </Modal>
 
       <Modal
         open={completionOpen}

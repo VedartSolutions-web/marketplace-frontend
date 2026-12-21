@@ -9,7 +9,7 @@ const SELLER_NAV = [
   { to: '/products', label: 'Products', icon: 'box' },
   { to: '/orders', label: 'Orders', icon: 'orders' },
   { to: '/payouts', label: 'Payouts', icon: 'wallet' },
-  { to: '/profile', label: 'Profile', icon: 'user' },
+  { to: '/settings', label: 'Settings', icon: 'settings' },
 ];
 
 const ADMIN_NAV = [
@@ -17,6 +17,8 @@ const ADMIN_NAV = [
   { to: '/admin/products', label: 'Seller products', icon: 'box' },
   { to: '/admin/orders', label: 'All orders', icon: 'orders' },
   { to: '/admin/sellers', label: 'Sellers', icon: 'store' },
+  { to: '/admin/product-types', label: 'Product types', icon: 'package' },
+  { to: '/admin/hsn', label: 'HSN codes', icon: 'percent' },
   { to: '/admin/payouts', label: 'Payouts', icon: 'wallet' },
   { to: '/admin/settings', label: 'Marketplace settings', icon: 'settings' },
 ];
@@ -35,6 +37,8 @@ const TITLES = {
   '/admin/products': ['Seller products', 'Review every seller listing and publish it to Shopify.'],
   '/admin/orders': ['All orders', 'Marketplace-wide order control.'],
   '/admin/sellers': ['Sellers', 'Onboarding and performance of every seller.'],
+  '/admin/hsn': ['HSN codes', 'The HSN list sellers choose from in Default GST.'],
+  '/admin/product-types': ['Product types', 'Types sellers pick for products, each with its HSN code and GST rate.'],
   '/admin/payouts': ['Seller payouts', 'Release earnings to sellers.'],
   '/admin/shopify': ['Shopify', 'Connect your store and sync products and orders.'],
   '/admin/settings': ['Marketplace settings', 'Fees and shipping rules.'],
@@ -101,13 +105,13 @@ export default function Layout() {
           <span className="brand-mark">
             <img
               src={logo}
-              alt="MeChitrakar"
+              alt="Mechitrakar"
               width={40}
               height={40}
             />
           </span>
           <div>
-            <strong>MeChitrakar</strong>
+            <strong>MECHITRAKAR</strong>
             <span>{isAdmin ? 'Marketplace admin' : 'Seller Central'}</span>
           </div>
           <button type="button" className="icon-btn sidebar__close" onClick={() => setNavOpen(false)} aria-label="Close menu">
@@ -177,9 +181,7 @@ export default function Layout() {
             {subtitle ? <p>{subtitle}</p> : null}
           </div>
           <div className="topbar__right">
-            <a className="topbar__shop" href="https://shop.mechitrakar.com" target="_blank" rel="noopener noreferrer">
-              shop.mechitrakar.com
-            </a>
+            <span className="topbar__shop">shop.mechitrakar.com</span>
             <span className="avatar avatar--sm">{initials}</span>
           </div>
         </header>
@@ -209,14 +211,14 @@ export default function Layout() {
               }}
             >
               Complete profile
-              <Icon name="chevronRight" size={16} />
+              <Icon name="arrowRight" size={16} />
             </button>
           </>
         }
       >
         <div className="gate">
           <span className="gate__icon">
-            <Icon name="shield" size={60} />
+            <Icon name="shield" size={26} />
           </span>
           <ul className="gate__list">
             <li>

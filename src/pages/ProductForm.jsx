@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { rateFor, rateLabel, rateOptions, isOldRate } from '../lib/gst.js';
 import { useAuth } from '../auth.jsx';
 import { api, assetUrl, inr } from '../api.js';
 import { Badge, Field, Icon, Spinner, Stepper, useToast } from '../components/UI.jsx';
@@ -15,7 +16,6 @@ const STEPS = [
   { key: 'review', label: 'Review' },
 ];
 
-const GST_RATES = [0, 5, 12, 18, 28];
 
 // Mirrors MAX_PRODUCT_IMAGES in backend/lib/products.js.
 const MAX_IMAGES = 8;
@@ -167,6 +167,7 @@ const EMPTY = {
   category_id: '',
   vendor: '',
   product_type: '',
+  product_type_id: '', // '' = not chosen yet, 'other' = not in the list, else a type id
   tags: '',
   images: [],
   sku: '',
@@ -205,14 +206,35 @@ export default function ProductForm() {
   // Metafield definitions that already exist in the Shopify store.
   const [defs, setDefs] = useState({ loading: true, configured: true, error: '', list: [], productOptions: [] });
   const [metaSearch, setMetaSearch] = useState('');
+  const [productTypes, setProductTypes] = useState([]);
   const fileInput = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api('/categories'), editing ? api(`/seller/products/${id}`) : Promise.resolve(null)])
-      .then(([catData, productData]) => {
+    Promise.all([
+      api('/categories'),
+      editing ? api(`/seller/products/${id}`) : Promise.resolve(null),
+      api('/product-types').catch(() => ({ product_types: [] })),
+    ])
+      .then(([catData, productData, typeData]) => {
         if (cancelled) return;
         setCategories(catData.categories);
+        const typeList = typeData.product_types || [];
+        const saved = productData?.product;
+        // A product saved with a type an admin has since hidden keeps showing it.
+        if (saved?.product_type_id && !typeList.some((t) => t.id === saved.product_type_id)) {
+          typeList.push({
+            id: saved.product_type_id,
+            category_id: saved.category_id,
+            name: saved.product_type || 'Current product type',
+            hsn_code: saved.hsn_code || '—',
+            gst_rate: saved.gst_rate,
+            price_limit: null,
+            gst_rate_above: null,
+            note: 'No longer listed',
+          });
+        }
+        setProductTypes(typeList);
         if (productData?.product) {
           const p = productData.product;
           if (productData.variants?.length) {
@@ -248,6 +270,8 @@ export default function ProductForm() {
                 .map((k) => [k, p[k] === null || p[k] === undefined ? '' : String(p[k])]),
             ),
             images,
+            // Products saved before product types existed keep their own rate ("Other").
+            product_type_id: p.product_type_id ? String(p.product_type_id) : 'other',
             metafields: Array.isArray(p.metafields)
               ? p.metafields.map((m) => ({ ...BLANK_METAFIELD, ...m, value: metaToForm(m) }))
               : [],
@@ -272,16 +296,54 @@ export default function ProductForm() {
     setErrors((prev) => ({ ...prev, [key]: undefined }));
   };
 
-  const pickCategory = (e) => {
-    const categoryId = e.target.value;
+  // Product types of the chosen category; the seller's own picks (Default GST step) first.
+  const myTypeIds = useMemo(() => (profile?.product_type_ids || []).map(Number), [profile]);
+  const categoryTypes = useMemo(
+    () => productTypes.filter((t) => String(t.category_id) === String(form.category_id)),
+    [productTypes, form.category_id],
+  );
+  const myTypes = categoryTypes.filter((t) => myTypeIds.includes(t.id));
+  const otherTypes = categoryTypes.filter((t) => !myTypeIds.includes(t.id));
+  const selectedType =
+    form.product_type_id && form.product_type_id !== 'other'
+      ? categoryTypes.find((t) => String(t.id) === String(form.product_type_id)) || null
+      : null;
+  const needsType = categoryTypes.length > 0;
+  // The GST that will be charged: from the type (price based for some types) or the form.
+  const effectiveRate = selectedType ? rateFor(selectedType, form.price) : form.gst_rate === '' ? null : Number(form.gst_rate);
+  const priceBased = Boolean(selectedType && selectedType.price_limit !== null && selectedType.price_limit !== undefined);
+
+  const categoryDefaultRate = (categoryId) => {
     const category = categories.find((c) => String(c.id) === String(categoryId));
     const defaultRate = profile?.gst_defaults?.[String(categoryId)];
+    return defaultRate !== undefined ? String(defaultRate) : category ? String(category.gst_rate) : '';
+  };
+
+  const pickCategory = (e) => {
+    const categoryId = e.target.value;
+    // If the seller sells exactly one type in this category, pick it for them.
+    const mine = productTypes.filter((t) => String(t.category_id) === String(categoryId) && myTypeIds.includes(t.id));
     setForm((f) => ({
       ...f,
       category_id: categoryId,
-      gst_rate: defaultRate !== undefined ? String(defaultRate) : category ? String(category.gst_rate) : f.gst_rate,
+      product_type_id: mine.length === 1 ? String(mine[0].id) : '',
+      product_type: mine.length === 1 ? mine[0].name : f.product_type_id && f.product_type_id !== 'other' ? '' : f.product_type,
+      gst_rate: categoryDefaultRate(categoryId) || f.gst_rate,
     }));
-    setErrors((prev) => ({ ...prev, category_id: undefined }));
+    setErrors((prev) => ({ ...prev, category_id: undefined, product_type_id: undefined }));
+  };
+
+  const pickType = (e) => {
+    const value = e.target.value;
+    const type = productTypes.find((t) => String(t.id) === value);
+    setForm((f) => ({
+      ...f,
+      product_type_id: value,
+      // Shopify "Product type" follows the chosen type; "Other" lets the seller type their own.
+      product_type: type ? type.name : f.product_type_id && f.product_type_id !== 'other' ? '' : f.product_type,
+      gst_rate: type ? String(type.gst_rate) : isOldRate(f.gst_rate) || f.gst_rate === '' ? categoryDefaultRate(f.category_id) : f.gst_rate,
+    }));
+    setErrors((prev) => ({ ...prev, product_type_id: undefined, gst_rate: undefined }));
   };
 
   const loadDefinitions = (refresh = false) => {
@@ -524,6 +586,9 @@ export default function ProductForm() {
     if (stepKey === 'details') {
       if (!form.title.trim()) next.title = 'Give your product a clear title.';
       if (!form.category_id) next.category_id = 'Choose the category buyers will browse.';
+      else if (needsType && !form.product_type_id) {
+        next.product_type_id = 'Choose what this product is, or "Other" if it is not in the list.';
+      }
     }
     if (stepKey === 'variants' && hasVariants) {
       const names = options.map((o) => o.name.trim().toLowerCase());
@@ -550,7 +615,7 @@ export default function ProductForm() {
       if (!hasVariants && form.compare_at_price !== '' && Number(form.compare_at_price) < Number(form.price)) {
         next.compare_at_price = 'Compare-at price should be higher than the selling price.';
       }
-      if (form.gst_rate === '') next.gst_rate = 'Choose a GST rate.';
+      if (!selectedType && form.gst_rate === '') next.gst_rate = 'Choose a GST rate.';
     }
     if (stepKey === 'inventory' && !hasVariants) {
       if (form.stock === '' || !Number.isInteger(Number(form.stock)) || Number(form.stock) < 0) {
@@ -693,7 +758,9 @@ export default function ProductForm() {
         images: form.images,
         image_url: form.images[0] || '',
         category_id: Number(form.category_id),
-        gst_rate: Number(form.gst_rate),
+        // With a product type the server sets HSN + GST from it (by price where needed).
+        product_type_id: selectedType ? selectedType.id : null,
+        gst_rate: selectedType ? undefined : Number(form.gst_rate),
         price: Number(form.price),
         compare_at_price: form.compare_at_price === '' ? null : Number(form.compare_at_price),
         stock: Number(form.stock),
@@ -803,13 +870,53 @@ export default function ProductForm() {
                     <input id="vendor" className="input" value={form.vendor} onChange={set('vendor')} placeholder="Sharma Tools" />
                   </Field>
 
-                  <Field
-                    label="Product type"
-                    htmlFor="product_type"
-                    tooltip="An internal grouping, e.g. Drill bits or Safety gloves. Helps with bulk edits later."
-                  >
-                    <input id="product_type" className="input" value={form.product_type} onChange={set('product_type')} placeholder="Drill bits" />
-                  </Field>
+                  {needsType ? (
+                    <Field
+                      label="Product type"
+                      htmlFor="product_type_id"
+                      required
+                      error={errors.product_type_id}
+                      tooltip="What this product is. Each type has its HSN code and GST rate, which are added to the product for you."
+                      hint={
+                        selectedType
+                          ? `HSN ${selectedType.hsn_code} · GST ${rateLabel(selectedType)}${
+                              selectedType.note && selectedType.price_limit == null ? ` · ${selectedType.note}` : ''
+                            }`
+                          : form.product_type_id === 'other'
+                            ? 'You will choose the GST rate on the Pricing step.'
+                            : undefined
+                      }
+                    >
+                      <select id="product_type_id" className="input" value={form.product_type_id} onChange={pickType}>
+                        <option value="">Select product type</option>
+                        {myTypes.length ? (
+                          <optgroup label="Your product types">
+                            {myTypes.map((t) => (
+                              <option key={t.id} value={t.id}>{t.name} — {rateLabel(t)}</option>
+                            ))}
+                          </optgroup>
+                        ) : null}
+                        {otherTypes.length ? (
+                          <optgroup label={myTypes.length ? `More in ${selectedCategory?.name || 'this category'}` : selectedCategory?.name || 'Product types'}>
+                            {otherTypes.map((t) => (
+                              <option key={t.id} value={t.id}>{t.name} — {rateLabel(t)}</option>
+                            ))}
+                          </optgroup>
+                        ) : null}
+                        <option value="other">Other — not in the list</option>
+                      </select>
+                    </Field>
+                  ) : null}
+
+                  {!needsType || form.product_type_id === 'other' ? (
+                    <Field
+                      label={needsType ? 'Describe the product type' : 'Product type'}
+                      htmlFor="product_type"
+                      tooltip="Your own grouping, e.g. Brass bells or Rangoli stencils. Shown as the product type in Shopify."
+                    >
+                      <input id="product_type" className="input" value={form.product_type} onChange={set('product_type')} placeholder="Brass bells" />
+                    </Field>
+                  ) : null}
 
                   <Field
                     label="Tags"
@@ -1185,21 +1292,44 @@ export default function ProductForm() {
                     </>
                   )}
 
-                  <Field
-                    label="GST rate"
-                    htmlFor="gst_rate"
-                    required
-                    error={errors.gst_rate}
-                    tooltip="Pre-filled from your category default (or the category rate). Override only when this specific product attracts a different rate."
-                    hint={selectedCategory ? `${selectedCategory.name} default: ${selectedCategory.gst_rate}%` : undefined}
-                  >
-                    <select id="gst_rate" className="input" value={form.gst_rate} onChange={set('gst_rate')}>
-                      <option value="">Select GST rate</option>
-                      {GST_RATES.map((r) => (
-                        <option key={r} value={r}>{r}%</option>
-                      ))}
-                    </select>
-                  </Field>
+                  {selectedType ? (
+                    <Field
+                      label="GST & HSN"
+                      tooltip="Set by the product type you chose on the first step. To use a different rate, choose Other as the product type."
+                      className="field--full"
+                    >
+                      <div className="tax-box">
+                        <span className="tax-box__rate">
+                          {hasVariants && priceBased ? rateLabel(selectedType).split(' ')[0] : `${effectiveRate}%`}
+                        </span>
+                        <span className="tax-box__meta">
+                          <strong>{selectedType.name}</strong> · HSN {selectedType.hsn_code}
+                          <br />
+                          {priceBased
+                            ? hasVariants
+                              ? `${rateLabel(selectedType)} — each variant is taxed by its own price.`
+                              : `${rateLabel(selectedType)} per piece.`
+                            : 'Applies to every variant.'}
+                        </span>
+                      </div>
+                    </Field>
+                  ) : (
+                    <Field
+                      label="GST rate"
+                      htmlFor="gst_rate"
+                      required
+                      error={errors.gst_rate || (isOldRate(form.gst_rate) ? 'This rate is no longer used for most goods since GST 2.0 (22 Sep 2025). Please check it.' : undefined)}
+                      tooltip="Pre-filled from your category default (or the category rate). Override only when this specific product attracts a different rate."
+                      hint={selectedCategory ? `${selectedCategory.name} default: ${selectedCategory.gst_rate}%` : undefined}
+                    >
+                      <select id="gst_rate" className="input" value={form.gst_rate} onChange={set('gst_rate')}>
+                        <option value="">Select GST rate</option>
+                        {rateOptions(form.gst_rate).map((o) => (
+                          <option key={o.value} value={o.value}>{o.label}</option>
+                        ))}
+                      </select>
+                    </Field>
+                  )}
 
                   <div className="field field--full">
                     <div className="alert alert--info">
@@ -1283,6 +1413,7 @@ export default function ProductForm() {
                     <div className="review-grid">
                       <div><span>Title</span><strong>{form.title || '—'}</strong></div>
                       <div><span>Category</span><strong>{selectedCategory?.name || '—'}</strong></div>
+                      <div><span>Product type</span><strong>{selectedType?.name || form.product_type || '—'}</strong></div>
                       <div><span>Brand</span><strong>{form.vendor || '—'}</strong></div>
                       <div><span>Tags</span><strong>{form.tags || '—'}</strong></div>
                       <div>
@@ -1307,7 +1438,17 @@ export default function ProductForm() {
                           <div><span>Compare at</span><strong>{form.compare_at_price ? inr(form.compare_at_price) : '—'}</strong></div>
                         </>
                       )}
-                      <div><span>GST</span><strong>{form.gst_rate !== '' ? `${form.gst_rate}%` : '—'}</strong></div>
+                      <div>
+                        <span>GST</span>
+                        <strong>
+                          {selectedType
+                            ? hasVariants && priceBased
+                              ? rateLabel(selectedType)
+                              : `${effectiveRate}%`
+                            : form.gst_rate !== '' ? `${form.gst_rate}%` : '—'}
+                        </strong>
+                      </div>
+                      <div><span>HSN</span><strong>{selectedType ? selectedType.hsn_code : 'Your category default'}</strong></div>
                     </div>
                   </div>
 

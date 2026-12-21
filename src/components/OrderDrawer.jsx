@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Drawer, Badge, Icon } from './UI.jsx';
+import { useAuth } from '../auth.jsx';
 import { ORDER_STATUSES, ORDER_STATUS_HELP, nextStatuses, formatDateTime, inr, titleCase } from '../api.js';
 
 export const CARRIERS = [
@@ -17,6 +18,22 @@ export const CARRIERS = [
   'DHL',
 ];
 const OTHER = '__other';
+
+// Profile partner key -> carrier name in the list above.
+const PARTNER_CARRIER = {
+  shiprocket: 'Shiprocket',
+  delhivery: 'Delhivery',
+  bluedart: 'Blue Dart',
+  dtdc: 'DTDC',
+  xpressbees: 'Xpressbees',
+  ecom: 'Ecom Express',
+  shadowfax: 'Shadowfax',
+  ekart: 'Ekart',
+  indiapost: 'India Post',
+  amazon: 'Amazon Shipping',
+  fedex: 'FedEx',
+  dhl: 'DHL',
+};
 
 export default function OrderDrawer({
   order,
@@ -39,10 +56,14 @@ export default function OrderDrawer({
   const [carrier, setCarrier] = useState('');
   const [customCarrier, setCustomCarrier] = useState('');
   const [trackingNo, setTrackingNo] = useState('');
+  const { profile } = useAuth();
+  // A seller's own courier (profile step 3) is pre-selected when shipping.
+  const defaultCarrier = view === 'seller' ? PARTNER_CARRIER[profile?.shipping_partner] || '' : '';
+  const defaultCustom = view === 'seller' && profile?.shipping_partner === 'other' ? profile?.shipping_partner_name || '' : '';
 
   useEffect(() => {
-    setCarrier('');
-    setCustomCarrier('');
+    setCarrier(defaultCustom ? OTHER : defaultCarrier);
+    setCustomCarrier(defaultCustom);
     setTrackingNo('');
     setStatus(options[0] || '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
