@@ -61,7 +61,7 @@ export default function AdminProductTypes() {
       .filter((g) => !term || g.types.length);
   }, [rows, categories, search, categoryFilter]);
 
-  const canLoadDefaults = categories.some((c) => c.has_defaults);
+  const canLoadDefaults = categories.length > 0;
   const oldRateCategories = categories.filter((c) => isOldRate(c.gst_rate));
 
   const openEditor = (row, categoryId = '') => {
@@ -140,7 +140,14 @@ export default function AdminProductTypes() {
   const loadDefaults = async () => {
     try {
       const data = await api('/admin/product-types/load-defaults', { method: 'POST', body: {} });
-      toast.success(data.created ? `${data.created} product types added from the starter list.` : 'The starter list is already loaded.');
+      const parts = [
+        data.created ? `${data.created} product types` : null,
+        data.hsn_created ? `${data.hsn_created} HSN codes` : null,
+      ].filter(Boolean);
+      toast.success(parts.length ? `Added ${parts.join(' and ')} from the starter list.` : 'The starter list is already loaded.');
+      if (data.categories_without_list?.length) {
+        toast.error(`No starter list for ${data.categories_without_list.join(', ')}. Add their product types with “Add type”.`);
+      }
       await load();
     } catch (err) {
       toast.error(err.message);

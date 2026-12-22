@@ -9,7 +9,6 @@ const STEP_CHECKS = [
   { key: 'seller', label: 'Seller contact details', fields: ['seller_name', 'seller_phone'] },
   { key: 'shipping', label: 'Shipping & pickup address', fields: ['pickup_address', 'pickup_pincode'] },
   { key: 'bank', label: 'Bank details for payouts', fields: ['bank_account_name', 'bank_account_number', 'bank_ifsc'] },
-  { key: 'gst', label: 'Category wise GST defaults', fields: [] },
 ];
 
 export default function Dashboard() {

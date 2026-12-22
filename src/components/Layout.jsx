@@ -27,7 +27,7 @@ const GATED_PREFIXES = ['/products', '/orders', '/payouts'];
 
 const TITLES = {
   '/dashboard': ['Dashboard', 'Everything happening in your store today.'],
-  '/profile': ['Seller profile', 'Five quick steps to start selling.'],
+  '/profile': ['Seller profile', 'Four quick steps to start selling.'],
   '/products': ['Products', 'Your catalogue, pricing and stock.'],
   '/products/new': ['Add product', 'List a new product in a few steps.'],
   '/products/bulk': ['Bulk upload', 'Import products from a Shopify CSV.'],

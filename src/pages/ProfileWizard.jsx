@@ -1,17 +1,15 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { api, ApiError } from '../api.js';
 import { Field, Icon, Modal, Spinner, Stepper, useToast } from '../components/UI.jsx';
 import DocumentUpload from '../components/DocumentUpload.jsx';
-import { rateLabel, rateOptions } from '../lib/gst.js';
 
 const STEPS = [
   { key: 'business', label: 'Business info' },
   { key: 'seller', label: 'Contact person info' },
   { key: 'shipping', label: 'Shipping & pickup' },
   { key: 'bank', label: 'Bank details' },
-  { key: 'gst', label: 'Default GST' },
 ];
 
 const STATES = [
@@ -40,7 +38,6 @@ const STEP_FIELDS = {
     'shipping_partner', 'shipping_partner_name', 'shipping_api_email', 'shipping_api_secret',
   ],
   bank: ['bank_account_name', 'bank_account_number', 'bank_ifsc', 'bank_name', 'bank_address', 'bank_upi'],
-  gst: [],
 };
 
 const REQUIRED = {
@@ -48,7 +45,6 @@ const REQUIRED = {
   seller: ['seller_name', 'seller_phone'],
   shipping: ['pickup_address', 'pickup_city', 'pickup_state', 'pickup_pincode', 'pickup_phone', 'shipping_partner'],
   bank: ['bank_account_name', 'bank_account_number', 'bank_ifsc'],
-  gst: [],
 };
 
 const LABELS = {
@@ -98,9 +94,6 @@ const emptyForm = () => {
   const f = {};
   for (const key of ALL_FIELDS) f[key] = '';
   f.shipping_mode = 'seller';
-  f.gst_defaults = {};
-  f.hsn_defaults = {};
-  f.product_type_ids = [];
   return f;
 };
 
@@ -162,7 +155,6 @@ export default function ProfileWizard() {
 
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState(authProfile);
-  const [categories, setCategories] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState({});
@@ -173,57 +165,23 @@ export default function ProfileWizard() {
   const [sameAsBusiness, setSameAsBusiness] = useState(false);
   // IFSC check: 'idle' | 'checking' | 'verified' | 'error'. `verified` is the code that was checked.
   const [ifsc, setIfsc] = useState({ status: 'idle', message: '', verified: '' });
-  const [hsnList, setHsnList] = useState([]);
-  const [hsnModal, setHsnModal] = useState({ open: false, categoryId: null });
-  const [hsnForm, setHsnForm] = useState({ code: '', gst_rate: '18', description: '' });
-  const [hsnErrors, setHsnErrors] = useState({});
-  const [hsnSaving, setHsnSaving] = useState(false);
   const [partners, setPartners] = useState([]);
-  const [productTypes, setProductTypes] = useState([]);
   const [courierTesting, setCourierTesting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      api('/seller/profile'),
-      api('/categories'),
-      api('/hsn'),
-      api('/seller/shipping-partners'),
-      api('/product-types').catch(() => ({ product_types: [] })),
-    ])
-      .then(([profileData, categoryData, hsnData, partnerData, typeData]) => {
+    Promise.all([api('/seller/profile'), api('/seller/shipping-partners')])
+      .then(([profileData, partnerData]) => {
         if (cancelled) return;
         setPartners(partnerData.partners || []);
-        setProductTypes(typeData.product_types || []);
         const p = profileData.profile;
         setProfile(p);
-        setCategories(categoryData.categories);
         setKitClaimed(Boolean(p.packing_kit_requested));
         const next = emptyForm();
         for (const key of ALL_FIELDS) {
           if (p[key] !== null && p[key] !== undefined) next[key] = String(p[key]);
         }
         next.shipping_mode = p.shipping_mode || 'seller';
-        const defaults = {};
-        for (const c of categoryData.categories) {
-          const stored = p.gst_defaults?.[String(c.id)];
-          defaults[String(c.id)] = stored !== undefined && stored !== null ? Number(stored) : Number(c.gst_rate);
-        }
-        next.gst_defaults = defaults;
-        // Keep a seller's saved HSN selectable even if it was later removed from the list.
-        const list = [...hsnData.hsn];
-        const hsnDefaults = {};
-        for (const c of categoryData.categories) {
-          const saved = p.hsn_defaults?.[String(c.id)];
-          if (!saved) continue;
-          if (!list.some((h) => h.id === saved.id)) {
-            list.push({ id: saved.id, code: saved.code, description: saved.description, gst_rate: Number(saved.rate), custom: true });
-          }
-          hsnDefaults[String(c.id)] = saved.id;
-        }
-        next.hsn_defaults = hsnDefaults;
-        next.product_type_ids = Array.isArray(p.product_type_ids) ? p.product_type_ids.map(Number) : [];
-        setHsnList(list);
         setForm(next);
         if (p.bank_ifsc && p.bank_address) {
           setIfsc({ status: 'verified', message: p.bank_name || '', verified: String(p.bank_ifsc).toUpperCase() });
@@ -277,75 +235,6 @@ export default function ProfileWizard() {
       setIfsc({ status: 'error', message: err.message, verified: '' });
     }
   };
-
-  // Picking an HSN also sets the category's default GST rate from that HSN.
-  const chooseHsn = (categoryId, value) => {
-    if (value === '__other') {
-      setHsnForm({ code: '', gst_rate: '18', description: '' });
-      setHsnErrors({});
-      setHsnModal({ open: true, categoryId });
-      return;
-    }
-    setForm((f) => {
-      const hsnDefaults = { ...f.hsn_defaults };
-      if (!value) {
-        delete hsnDefaults[String(categoryId)];
-        return { ...f, hsn_defaults: hsnDefaults };
-      }
-      const hsn = hsnList.find((h) => String(h.id) === String(value));
-      hsnDefaults[String(categoryId)] = hsn.id;
-      return {
-        ...f,
-        hsn_defaults: hsnDefaults,
-        gst_defaults: { ...f.gst_defaults, [String(categoryId)]: hsn.gst_rate },
-      };
-    });
-  };
-
-  // "Other": the seller adds an HSN that is not in the list, then it is selected.
-  const saveCustomHsn = async () => {
-    const errs = {};
-    if (!/^\d{4}(\d{2}|\d{4})?$/.test(hsnForm.code)) errs.code = 'HSN code must be 4, 6 or 8 digits, e.g. 6109.';
-    if (hsnForm.description.trim().length < 3) errs.description = 'Add a short description of the goods.';
-    if (Object.keys(errs).length) {
-      setHsnErrors(errs);
-      return;
-    }
-    setHsnSaving(true);
-    try {
-      const data = await api('/hsn', {
-        method: 'POST',
-        body: { code: hsnForm.code, gst_rate: Number(hsnForm.gst_rate), description: hsnForm.description },
-      });
-      setHsnList((list) => [...list, data.hsn]);
-      setForm((f) => ({
-        ...f,
-        hsn_defaults: { ...f.hsn_defaults, [String(hsnModal.categoryId)]: data.hsn.id },
-        gst_defaults: { ...f.gst_defaults, [String(hsnModal.categoryId)]: data.hsn.gst_rate },
-      }));
-      setHsnModal({ open: false, categoryId: null });
-      toast.success(`HSN ${data.hsn.code} added and selected.`);
-    } catch (err) {
-      setHsnErrors({ code: err.message });
-    } finally {
-      setHsnSaving(false);
-    }
-  };
-
-  // Product types the seller sells: picked per category, shown first when adding products.
-  const toggleType = (typeId) =>
-    setForm((f) => ({
-      ...f,
-      product_type_ids: f.product_type_ids.includes(typeId)
-        ? f.product_type_ids.filter((x) => x !== typeId)
-        : [...f.product_type_ids, typeId],
-    }));
-  const setCategoryTypes = (categoryId, on) =>
-    setForm((f) => {
-      const ids = productTypes.filter((t) => t.category_id === categoryId).map((t) => t.id);
-      const rest = f.product_type_ids.filter((x) => !ids.includes(x));
-      return { ...f, product_type_ids: on ? [...rest, ...ids] : rest };
-    });
 
   // Re-checks the saved courier credentials with the courier.
   const testCourier = async () => {
@@ -406,11 +295,6 @@ export default function ProfileWizard() {
         payload.pan = form.pan ? form.pan.toUpperCase() : '';
       }
       if (currentKey === 'bank') payload.bank_ifsc = form.bank_ifsc.toUpperCase();
-      if (currentKey === 'gst') {
-        payload.gst_defaults = form.gst_defaults;
-        payload.hsn_defaults = form.hsn_defaults;
-        payload.product_type_ids = form.product_type_ids;
-      }
     }
 
     const data = await api('/seller/profile', { method: 'PUT', body: payload });
@@ -438,7 +322,7 @@ export default function ProfileWizard() {
         setErrors({});
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
-      if (currentKey === 'gst' || step === STEPS.length - 1) {
+      if (step === STEPS.length - 1) {
         if (profile?.status === 'complete' || data.profile?.status === 'complete') {
           setCompletionOpen(true);
         }
@@ -514,7 +398,7 @@ export default function ProfileWizard() {
           <p>
             {isComplete
               ? 'Keep your business, pickup and payout details up to date.'
-              : 'Five short steps so we can verify your business and pay you on time.'}
+              : 'Four short steps so we can verify your business and pay you on time.'}
           </p>
         </div>
         {isComplete ? <span className="badge badge--complete">Profile complete</span> : null}
@@ -875,137 +759,6 @@ export default function ProfileWizard() {
               </div>
             ) : null}
 
-            {currentKey === 'gst' ? (
-              <div className="stack">
-                <div className="alert alert--info">
-                  <Icon name="percent" size={17} />
-                  <p>
-                    Tick the product types you sell in each category. Every type has its own HSN code and GST rate, so
-                    when you add a product and pick its type, both are filled in for you. For products that fit no
-                    type, choose a default HSN code and rate per category below (pick &quot;Other&quot; to add an HSN
-                    that is not listed).
-                  </p>
-                </div>
-                <div className="table-wrap" style={{ border: '1px solid var(--line)', borderRadius: 12 }}>
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th>Category</th>
-                        <th>Category GST rate</th>
-                        <th style={{ minWidth: 260 }}>Default HSN code</th>
-                        <th style={{ width: 150 }}>Your default rate</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {categories.map((c) => {
-                        const hsnId = form.hsn_defaults[String(c.id)];
-                        const hsn = hsnList.find((h) => h.id === hsnId);
-                        const types = productTypes.filter((t) => t.category_id === c.id);
-                        const chosen = types.filter((t) => form.product_type_ids.includes(t.id)).length;
-                        return (
-                          <Fragment key={c.id}>
-                          {types.length ? (
-                            <tr className="type-row">
-                              <td colSpan={4}>
-                                <div className="type-row__head">
-                                  <strong>{c.name}</strong>
-                                  <span className="muted small">
-                                    {chosen ? `${chosen} of ${types.length} selected` : 'What do you sell here?'}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    className="link-btn"
-                                    onClick={() => setCategoryTypes(c.id, chosen < types.length)}
-                                  >
-                                    {chosen < types.length ? 'Select all' : 'Clear'}
-                                  </button>
-                                </div>
-                                <div className="type-chips" role="group" aria-label={`Product types in ${c.name}`}>
-                                  {types.map((t) => {
-                                    const on = form.product_type_ids.includes(t.id);
-                                    return (
-                                      <button
-                                        key={t.id}
-                                        type="button"
-                                        className={`type-chip ${on ? 'type-chip--on' : ''}`}
-                                        aria-pressed={on}
-                                        onClick={() => toggleType(t.id)}
-                                        title={t.note || undefined}
-                                      >
-                                        <span className="type-chip__check">{on ? <Icon name="check" size={12} /> : null}</span>
-                                        <span>
-                                          <span className="type-chip__name">{t.name}</span>
-                                          <span className="type-chip__meta">
-                                            HSN {t.hsn_code} · {rateLabel(t)}
-                                          </span>
-                                        </span>
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </td>
-                            </tr>
-                          ) : null}
-                          <tr>
-                            <td>
-                              {types.length ? <span className="muted small">Other {c.name} products</span> : <strong>{c.name}</strong>}
-                            </td>
-                            <td className="muted">{c.gst_rate}%</td>
-                            <td>
-                              <select
-                                className="input"
-                                value={hsnId ?? ''}
-                                onChange={(e) => chooseHsn(c.id, e.target.value)}
-                                aria-label={`HSN code for ${c.name}`}
-                              >
-                                <option value="">Select HSN code…</option>
-                                {hsnList.map((h) => (
-                                  <option key={h.id} value={h.id}>
-                                    {h.code} — {h.description.length > 60 ? `${h.description.slice(0, 60)}…` : h.description} ({h.gst_rate}%)
-                                    {h.custom ? ' · yours' : ''}
-                                  </option>
-                                ))}
-                                <option value="__other">Other — add HSN manually…</option>
-                              </select>
-                              {hsn ? <div className="tiny muted" style={{ marginTop: 4 }}>{hsn.description}</div> : null}
-                            </td>
-                            <td>
-                              {hsn ? (
-                                <>
-                                  <strong>{hsn.gst_rate}%</strong>
-                                  <div className="tiny muted">from HSN {hsn.code}</div>
-                                </>
-                              ) : (
-                                <select
-                                  className="input"
-                                  value={form.gst_defaults[String(c.id)] ?? c.gst_rate}
-                                  onChange={(e) =>
-                                    setForm((f) => ({
-                                      ...f,
-                                      gst_defaults: { ...f.gst_defaults, [String(c.id)]: Number(e.target.value) },
-                                    }))
-                                  }
-                                  aria-label={`Default GST for ${c.name}`}
-                                >
-                                  {rateOptions(form.gst_defaults[String(c.id)] ?? c.gst_rate).map((o) => (
-                                    <option key={o.value} value={o.value}>{o.label}</option>
-                                  ))}
-                                </select>
-                              )}
-                            </td>
-                          </tr>
-                          </Fragment>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                <p className="form-note">
-                  Rates follow GST 2.0 (from 22 Sep 2025). If your CA advises a different HSN for a product, choose
-                  &quot;Other&quot; as its type when adding it and set the rate there.
-                </p>
-              </div>
-            ) : null}
           </div>
 
           <div className="wizard__foot">
@@ -1028,35 +781,6 @@ export default function ProfileWizard() {
           </div>
         </div>
       </div>
-
-      <Modal
-        open={hsnModal.open}
-        onClose={() => setHsnModal({ open: false, categoryId: null })}
-        title="Add an HSN code"
-        subtitle="Use this when your HSN is not in the list. Only you will see it."
-        footer={
-          <>
-            <button type="button" className="btn btn--ghost" onClick={() => setHsnModal({ open: false, categoryId: null })}>Cancel</button>
-            <button type="button" className="btn btn--primary" onClick={saveCustomHsn} disabled={hsnSaving}>
-              {hsnSaving ? 'Saving…' : 'Save and select'}
-            </button>
-          </>
-        }
-      >
-        <div className="form-grid">
-          <Field label="HSN code" htmlFor="new_hsn_code" required error={hsnErrors.code} hint="4, 6 or 8 digits, e.g. 6109">
-            <input id="new_hsn_code" className="input" value={hsnForm.code} inputMode="numeric" maxLength={8} placeholder="6109" onChange={(e) => setHsnForm((f) => ({ ...f, code: e.target.value.replace(/\D/g, '') }))} />
-          </Field>
-          <Field label="GST rate" htmlFor="new_hsn_rate" required tooltip="The GST rate that applies to this HSN code.">
-            <select id="new_hsn_rate" className="input" value={hsnForm.gst_rate} onChange={(e) => setHsnForm((f) => ({ ...f, gst_rate: e.target.value }))}>
-              {rateOptions(hsnForm.gst_rate).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          </Field>
-          <Field label="HSN description" htmlFor="new_hsn_description" required error={hsnErrors.description} className="field--full">
-            <textarea id="new_hsn_description" className="input" rows={2} maxLength={200} value={hsnForm.description} placeholder="e.g. T-shirts, knitted or crocheted" onChange={(e) => setHsnForm((f) => ({ ...f, description: e.target.value }))} />
-          </Field>
-        </div>
-      </Modal>
 
       <Modal
         open={completionOpen}
@@ -1121,5 +845,4 @@ const STEP_SUBTITLES = {
   seller: 'How our team and your buyers can reach you.',
   shipping: 'Choose how orders leave your store and where couriers should collect them.',
   bank: 'Where should we send your earnings?',
-  gst: 'Set sensible defaults so product pricing stays compliant.',
 };
