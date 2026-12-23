@@ -161,7 +161,7 @@ export default function OrderDrawer({
                       maxLength={40}
                     />
                   </div>
-                  <p className="muted tiny">Sent to Shopify and printed as the barcode on the tracking slip.</p>
+                  <p className="muted tiny">Sent to Marketplace and printed as the barcode on the tracking slip.</p>
                 </div>
               ) : null}
               {status ? <p className="muted tiny">{ORDER_STATUS_HELP[status]}</p> : null}

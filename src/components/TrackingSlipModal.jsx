@@ -39,7 +39,7 @@ export default function TrackingSlipModal({ order, open, onClose }) {
     reference.source === 'courier'
       ? 'Courier AWB barcode'
       : fromShopify
-        ? 'Shopify order number barcode'
+        ? 'Marketplace order number barcode'
         : 'Order number barcode';
 
   return (
@@ -116,7 +116,7 @@ export default function TrackingSlipModal({ order, open, onClose }) {
           <Icon name="info" size={17} />
           <p>
             {fromShopify
-              ? 'This order came from Shopify, so the barcode carries Shopify’s own order number.'
+              ? 'This order came from the Marketplace store, so the barcode carries its own order number.'
               : 'Leave the AWB empty to barcode this order’s marketplace number.'}{' '}
             The page prints a shipping label (left) and a tax invoice (right), A4 landscape.
           </p>

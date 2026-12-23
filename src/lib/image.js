@@ -5,10 +5,12 @@
 // MAX_EDGE and re-encoded before it leaves the browser.
 
 const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp'];
-const MAX_FILE_BYTES = 15_000_000;
+// Each product image may be at most 2 MB (the server checks the same limit).
+export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const MAX_FILE_BYTES = MAX_IMAGE_BYTES;
 const MAX_EDGE = 1400;
-// Keep the backend limit (1.5 MB decoded) in mind: base64 adds ~33%.
-const MAX_DATA_BYTES = 1_300_000;
+// What we send after resizing stays under the server's 2 MB limit.
+const MAX_DATA_BYTES = 1_900_000;
 
 export function imageAcceptAttribute() {
   return ACCEPTED.join(',');
@@ -73,7 +75,9 @@ function encodedBytes(dataUrl) {
 export async function prepareImageForUpload(file) {
   if (!file) throw new Error('Choose an image file to upload.');
   if (!ACCEPTED.includes(file.type)) throw new Error('Upload a JPG, PNG or WebP image.');
-  if (file.size > MAX_FILE_BYTES) throw new Error('That image is too large. Please use one under 15 MB.');
+  if (file.size > MAX_FILE_BYTES) {
+    throw new Error(`This image is ${(file.size / 1024 / 1024).toFixed(1)} MB. Images must be 2 MB or smaller.`);
+  }
 
   const image = await decode(file);
   if (!image.width || !image.height) throw new Error('That file is not a readable image.');

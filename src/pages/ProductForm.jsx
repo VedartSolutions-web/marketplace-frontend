@@ -6,24 +6,102 @@ import { api, assetUrl, inr } from '../api.js';
 import { Badge, Field, Icon, Modal, Spinner, Stepper, useToast } from '../components/UI.jsx';
 import ProductPreview from '../components/ProductPreview.jsx';
 import { imageAcceptAttribute, prepareImageForUpload } from '../lib/image.js';
+import { prepareVideoForUpload, videoAcceptAttribute } from '../lib/video.js';
 
 const STEPS = [
   { key: 'details', label: 'Details' },
-  { key: 'variants', label: 'Variants' },
+  { key: 'stock', label: 'Variants, pricing & inventory' },
   { key: 'metafields', label: 'Metafields' },
-  { key: 'pricing', label: 'Pricing & tax' },
-  { key: 'inventory', label: 'Inventory' },
   { key: 'review', label: 'Review' },
 ];
 
 
 // Mirrors MAX_PRODUCT_IMAGES in backend/lib/products.js.
-const MAX_IMAGES = 8;
+const MAX_IMAGES = 6;
 
 const MAX_VARIANTS = 100;
 const MAX_OPTIONS = 3;
 const SUGGESTED_OPTIONS = ['Size', 'Color', 'Material', 'Style'];
 const BLANK_METAFIELD = { namespace: 'custom', key: '', type: 'single_line_text_field', value: '' };
+
+const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+
+/**
+ * Read-only earnings per sale. Mirrors priceOrder() in backend/lib/orders.js:
+ * prices exclude GST, GST is added for the buyer, the commission is a % of
+ * the selling price, and the seller receives price + GST − commission.
+ */
+function FeeBreakdown({ rows, gstRate, feePercent }) {
+  const priced = rows.filter((r) => r.price !== '' && r.price !== null && !Number.isNaN(Number(r.price)));
+  if (gstRate === null || gstRate === undefined || !priced.length) {
+    return (
+      <p className="small muted">
+        Enter the selling price{rows.length > 1 ? 's' : ''} and choose an HSN code to see the GST and commission.
+      </p>
+    );
+  }
+  const pct = Number(feePercent) || 0;
+  const calc = (price) => {
+    const p = round2(price);
+    const gst = round2((p * Number(gstRate)) / 100);
+    const fee = round2((p * pct) / 100);
+    return { price: p, gst, buyer: round2(p + gst), fee, receive: round2(p + gst - fee) };
+  };
+  const footnote = (
+    <p className="tiny muted" style={{ margin: '8px 0 0' }}>
+      What you receive includes the GST, which you pay to the government. Shipping is charged to the buyer only when
+      MeChitrakar fulfils the order.{feePercent === null ? ' The commission rate could not be loaded.' : ''}
+    </p>
+  );
+  if (rows.length === 1) {
+    const c = calc(priced[0].price);
+    return (
+      <div className="fee-box">
+        <div className="fee-box__row"><span>Selling price</span><span>{inr(c.price)}</span></div>
+        <div className="fee-box__row"><span>GST ({Number(gstRate)}%)</span><span>+ {inr(c.gst)}</span></div>
+        <div className="fee-box__row fee-box__row--sub"><span>Buyer pays</span><span>{inr(c.buyer)}</span></div>
+        <div className="fee-box__row"><span>Platform commission ({pct}% of selling price)</span><span>− {inr(c.fee)}</span></div>
+        <div className="fee-box__row fee-box__row--total"><span>You receive</span><span>{inr(c.receive)}</span></div>
+        {footnote}
+      </div>
+    );
+  }
+  return (
+    <div className="fee-box">
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Variant</th>
+              <th className="table__num">Price</th>
+              <th className="table__num">GST ({Number(gstRate)}%)</th>
+              <th className="table__num">Buyer pays</th>
+              <th className="table__num">Commission ({pct}%)</th>
+              <th className="table__num">You receive</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const has = r.price !== '' && !Number.isNaN(Number(r.price));
+              const c = has ? calc(r.price) : null;
+              return (
+                <tr key={r.label}>
+                  <td>{r.label}</td>
+                  <td className="table__num">{c ? inr(c.price) : '—'}</td>
+                  <td className="table__num">{c ? inr(c.gst) : '—'}</td>
+                  <td className="table__num">{c ? inr(c.buyer) : '—'}</td>
+                  <td className="table__num">{c ? `− ${inr(c.fee)}` : '—'}</td>
+                  <td className="table__num"><strong>{c ? inr(c.receive) : '—'}</strong></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {footnote}
+    </div>
+  );
+}
 
 const metaId = (m) => `${m.namespace}.${m.key}`.toLowerCase();
 // Rich text is stored as JSON; the form edits it as plain lines of text.
@@ -168,6 +246,7 @@ const EMPTY = {
   vendor: '',
   product_type: '',
   hsn_id: '', // HSN code picked on Pricing & tax; its GST rate is used
+  video_url: '', // one product video (our upload, max 5 MB)
   tags: '',
   images: [],
   sku: '',
@@ -189,6 +268,8 @@ export default function ProductForm() {
 
   const [form, setForm] = useState(EMPTY);
   const [categories, setCategories] = useState([]);
+  const [feePercent, setFeePercent] = useState(null);
+  const [rejection, setRejection] = useState('');
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -207,6 +288,14 @@ export default function ProductForm() {
   const [defs, setDefs] = useState({ loading: true, configured: true, error: '', list: [], productOptions: [] });
   const [metaSearch, setMetaSearch] = useState('');
   const [hsnList, setHsnList] = useState([]);
+  const [categoryModal, setCategoryModal] = useState(false);
+  const [categoryName, setCategoryName] = useState('');
+  const [categoryError, setCategoryError] = useState('');
+  const [categorySaving, setCategorySaving] = useState(false);
+  const [videoUploading, setVideoUploading] = useState(false);
+  const [videoError, setVideoError] = useState('');
+  const videoInput = useRef(null);
+  const [submitted, setSubmitted] = useState(null); // title of the product just submitted for approval
   const [hsnModal, setHsnModal] = useState(false);
   const [hsnForm, setHsnForm] = useState({ code: '', gst_rate: '18', description: '' });
   const [hsnErrors, setHsnErrors] = useState({});
@@ -219,10 +308,14 @@ export default function ProductForm() {
       api('/categories'),
       editing ? api(`/seller/products/${id}`) : Promise.resolve(null),
       api('/hsn').catch(() => ({ hsn: [] })),
+      api('/seller/products/fees').catch(() => null),
     ])
-      .then(([catData, productData, hsnData]) => {
+      .then(([catData, productData, hsnData, feeData]) => {
         if (cancelled) return;
         setCategories(catData.categories);
+        setFeePercent(feeData ? Number(feeData.platform_fee_percent) : null);
+        const rejected = [productData?.product, ...(productData?.variants || [])].find((r) => r?.rejection_reason);
+        setRejection(rejected?.rejection_reason || '');
         // HSN list (platform list + the seller's own). A product saved with an
         // HSN that is not in the list any more keeps showing it.
         const list = [...(hsnData.hsn || [])];
@@ -306,8 +399,38 @@ export default function ProductForm() {
   const selectedHsn = hsnList.find((h) => String(h.id) === String(form.hsn_id)) || null;
 
   const pickCategory = (e) => {
+    if (e.target.value === '__other') {
+      setCategoryName('');
+      setCategoryError('');
+      setCategoryModal(true);
+      return;
+    }
     setForm((f) => ({ ...f, category_id: e.target.value }));
     setErrors((prev) => ({ ...prev, category_id: undefined }));
+  };
+
+  // "Other": the seller names a category that is not listed; it is added and selected.
+  const saveCategory = async () => {
+    const name = categoryName.replace(/\s+/g, ' ').trim();
+    if (name.length < 2 || name.length > 60) {
+      setCategoryError('Enter a category name of 2 to 60 characters.');
+      return;
+    }
+    setCategorySaving(true);
+    try {
+      const data = await api('/categories', { method: 'POST', body: { name } });
+      setCategories((list) =>
+        list.some((c) => c.id === data.category.id) ? list : [...list, data.category],
+      );
+      setForm((f) => ({ ...f, category_id: String(data.category.id) }));
+      setErrors((prev) => ({ ...prev, category_id: undefined }));
+      setCategoryModal(false);
+      toast.success(data.created ? `Category “${data.category.name}” added.` : `“${data.category.name}” already exists and is selected.`);
+    } catch (err) {
+      setCategoryError(err.message);
+    } finally {
+      setCategorySaving(false);
+    }
   };
 
   // The HSN code decides the GST rate.
@@ -361,9 +484,10 @@ export default function ProductForm() {
           error: data.error || '',
           list: data.definitions || [],
           productOptions: data.productOptions || [],
+          limited: Boolean(data.limited),
         }),
       )
-      .catch((err) => setDefs({ loading: false, configured: true, error: err.message || 'Could not load Shopify metafields.', list: [], productOptions: [] }));
+      .catch((err) => setDefs({ loading: false, configured: true, error: err.message || 'Could not load Marketplace metafields.', list: [], productOptions: [] }));
   };
   useEffect(() => {
     loadDefinitions();
@@ -592,7 +716,7 @@ export default function ProductForm() {
       if (!form.title.trim()) next.title = 'Give your product a clear title.';
       if (!form.category_id) next.category_id = 'Choose the category buyers will browse.';
     }
-    if (stepKey === 'variants' && hasVariants) {
+    if (stepKey === 'stock' && hasVariants) {
       const names = options.map((o) => o.name.trim().toLowerCase());
       if (options.some((o) => !o.name.trim())) next.variants = 'Give every option a name, like Size or Color.';
       else if (new Set(names).size !== names.length) next.variants = 'Each option needs a different name.';
@@ -608,10 +732,11 @@ export default function ProductForm() {
           if (v.price === '' || Number(v.price) < 0) { next.variants = `Enter a price for ${label}.`; break; }
           if (v.compare_at_price !== '' && Number(v.compare_at_price) < Number(v.price)) { next.variants = `Compare-at price for ${label} should be higher than its price.`; break; }
           if (v.stock === '' || !Number.isInteger(Number(v.stock)) || Number(v.stock) < 0) { next.variants = `Enter stock (a whole number) for ${label}.`; break; }
+          if (v.weight_grams === '' || !Number.isInteger(Number(v.weight_grams)) || Number(v.weight_grams) <= 0) { next.variants = `Enter the weight in grams for ${label}.`; break; }
         }
       }
     }
-    if (stepKey === 'pricing') {
+    if (stepKey === 'stock') {
       if (!hasVariants && !form.sku.trim()) next.sku = 'A SKU is required to match orders to this product.';
       if (!hasVariants && (form.price === '' || Number(form.price) < 0)) next.price = 'Enter a selling price of 0 or more.';
       if (!hasVariants && form.compare_at_price !== '' && Number(form.compare_at_price) < Number(form.price)) {
@@ -619,12 +744,12 @@ export default function ProductForm() {
       }
       if (!form.hsn_id) next.hsn_id = 'Choose the HSN code for this product.';
     }
-    if (stepKey === 'inventory' && !hasVariants) {
+    if (stepKey === 'stock' && !hasVariants) {
       if (form.stock === '' || !Number.isInteger(Number(form.stock)) || Number(form.stock) < 0) {
         next.stock = 'Enter the available stock as a whole number.';
       }
-      if (form.weight_grams !== '' && Number(form.weight_grams) <= 0) {
-        next.weight_grams = 'Weight must be greater than zero.';
+      if (form.weight_grams === '' || !Number.isInteger(Number(form.weight_grams)) || Number(form.weight_grams) <= 0) {
+        next.weight_grams = 'Enter the packed weight in grams (a whole number above 0).';
       }
     }
     setErrors(next);
@@ -681,6 +806,26 @@ export default function ProductForm() {
     }
   };
 
+  // One product video, max 5 MB.
+  const addVideo = async (file) => {
+    if (!file || videoUploading) return;
+    setVideoError('');
+    setVideoUploading(true);
+    try {
+      const data = await prepareVideoForUpload(file);
+      const result = await api('/seller/products/video', { method: 'POST', body: { data } });
+      const stored = result?.video?.path || result?.video?.url;
+      if (!stored) throw new Error('The video was uploaded but no address came back. Please try again.');
+      setForm((f) => ({ ...f, video_url: stored }));
+      toast.success('Video uploaded.');
+    } catch (err) {
+      setVideoError(err.message);
+    } finally {
+      setVideoUploading(false);
+      if (videoInput.current) videoInput.current.value = '';
+    }
+  };
+
   const onFileChange = (e) => {
     if (e.target.files?.length) addImages(e.target.files);
   };
@@ -728,7 +873,7 @@ export default function ProductForm() {
       toast.info('Hold on — the images are still uploading.');
       return;
     }
-    const failing = ['details', 'variants', 'pricing', 'inventory'].find((key) => !validate(key));
+    const failing = ['details', 'stock'].find((key) => !validate(key));
     if (failing) {
       toast.error('Some required fields need attention.');
       setStep(STEPS.findIndex((st) => st.key === failing));
@@ -749,7 +894,7 @@ export default function ProductForm() {
               price: Number(v.price),
               compare_at_price: v.compare_at_price === '' ? null : Number(v.compare_at_price),
               stock: Number(v.stock),
-              weight_grams: v.weight_grams === '' ? null : Number(v.weight_grams),
+              weight_grams: Number(v.weight_grams),
             })),
           }
         : {};
@@ -768,26 +913,23 @@ export default function ProductForm() {
         price: Number(form.price),
         compare_at_price: form.compare_at_price === '' ? null : Number(form.compare_at_price),
         stock: Number(form.stock),
-        weight_grams: form.weight_grams === '' ? null : Number(form.weight_grams),
+        weight_grams: Number(form.weight_grams),
+        video_url: form.video_url || null,
       };
       if (editing) {
         const updated = await api(`/seller/products/${id}`, { method: 'PUT', body: payload });
         if (updated.shopify?.ok) {
-          toast.success('Product updated and synced to Shopify.');
+          toast.success('Product updated and synced to Marketplace.');
         } else if (updated.shopify && !updated.shopify.ok) {
-          toast.info('Product updated. The Shopify sync failed — an admin can retry it from Seller products.');
+          toast.info('Product updated. The Marketplace sync failed — an admin can retry it from Seller products.');
         } else {
           toast.success('Product updated.');
         }
       } else {
-        const result = await api('/seller/products', { method: 'POST', body: payload });
-        if (result.shopify?.ok) {
-          toast.success('Product added and saved to Shopify. An admin publishes it to the sales channel.');
-        } else if (result.shopify && !result.shopify.ok) {
-          toast.info('Product added. The Shopify sync failed — an admin can retry it from Seller products.');
-        } else {
-          toast.success('Product added. An admin publishes it to Shopify.');
-        }
+        await api('/seller/products', { method: 'POST', body: payload });
+        // New products go live only after MeChitrakar reviews and publishes them.
+        setSubmitted(form.title.trim() || 'Your product');
+        return;
       }
       navigate('/products');
     } catch (err) {
@@ -813,7 +955,7 @@ export default function ProductForm() {
       <div className="page__head">
         <div>
           <h2>{editing ? 'Edit product' : 'Add a product'}</h2>
-          <p>Six steps. Every field has a hint — hover the ⓘ icon for details.</p>
+          <p>Four steps. Every field has a hint — hover the ⓘ icon for details.</p>
         </div>
         <div className="page__actions">
           <Link className="btn btn--ghost" to="/products">
@@ -839,7 +981,7 @@ export default function ProductForm() {
                     htmlFor="title"
                     required
                     error={errors.title}
-                    tooltip="What the buyer sees first. Include the key spec (size, power, pack size) so the product is easy to find."
+                    tooltip="What the buyer sees first. Include the key detail (material, size, pack size) so the product is easy to find."
                     className="field--full"
                   >
                     <input
@@ -847,7 +989,7 @@ export default function ProductForm() {
                       className="input"
                       value={form.title}
                       onChange={set('title')}
-                      placeholder="HSS Twist Drill Bit Set (1–10mm, 19 pcs)"
+                      placeholder="e.g. Handcrafted Brass Diya Set (Pack of 2)"
                     />
                   </Field>
 
@@ -860,9 +1002,14 @@ export default function ProductForm() {
                   >
                     <select id="category_id" className="input" value={form.category_id} onChange={pickCategory}>
                       <option value="">Select category</option>
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                      ))}
+                      {categories
+                        // The "Other" choice below opens the add-category popup, so a
+                        // category literally named Other is not listed twice.
+                        .filter((c) => c.name.trim().toLowerCase() !== 'other' || String(c.id) === String(form.category_id))
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>{c.name}</option>
+                        ))}
+                      <option value="__other">Other</option>
                     </select>
                   </Field>
 
@@ -871,23 +1018,23 @@ export default function ProductForm() {
                     htmlFor="vendor"
                     tooltip="The manufacturer or brand. Buyers filter by brand on the storefront."
                   >
-                    <input id="vendor" className="input" value={form.vendor} onChange={set('vendor')} placeholder="Sharma Tools" />
+                    <input id="vendor" className="input" value={form.vendor} onChange={set('vendor')} placeholder="e.g. Kalakruti Handicrafts" />
                   </Field>
 
                   <Field
                     label="Product type"
                     htmlFor="product_type"
-                    tooltip="What the product is, in your own words, e.g. Wooden serving tray or Brass diya. Shown as the product type in Shopify."
+                    tooltip="What the product is, in your own words, e.g. Wooden serving tray or Brass diya. Shown as the product type in Marketplace."
                   >
-                    <input id="product_type" className="input" value={form.product_type} onChange={set('product_type')} placeholder="Wooden serving tray" maxLength={120} />
+                    <input id="product_type" className="input" value={form.product_type} onChange={set('product_type')} placeholder="e.g. Brass diya" maxLength={120} />
                   </Field>
 
                   <Field
                     label="Tags"
                     htmlFor="tags"
-                    tooltip="Comma separated keywords buyers can search for, e.g. hss, cobalt, metal drilling."
+                    tooltip="Comma separated keywords buyers can search for, e.g. diya, brass, diwali decor."
                   >
-                    <input id="tags" className="input" value={form.tags} onChange={set('tags')} placeholder="hss, cobalt, metal drilling" />
+                    <input id="tags" className="input" value={form.tags} onChange={set('tags')} placeholder="e.g. diya, brass, diwali decor" />
                   </Field>
 
                   <Field
@@ -901,15 +1048,15 @@ export default function ProductForm() {
                       className="input"
                       value={form.description}
                       onChange={set('description')}
-                      placeholder="Cobalt-coated HSS drill bits for steel, wood and plastic. 19 sizes from 1mm to 10mm in a metal index case."
+                      placeholder="Describe the product: what it is made of, its size, finish, what is in the box and how to care for it. e.g. Pair of hand-polished solid brass diyas, 3 inch each, ideal for Diwali puja and home decor."
                     />
                   </Field>
 
                   <Field
                     label="Product images"
                     htmlFor="image_files"
-                    tooltip="Add up to 8 photos. Drag several in at once, or pick them together — the first image is the main one buyers see in search results and on Shopify. Use the ✓ button to make another photo the main one."
-                    hint={`${form.images.length} of ${MAX_IMAGES} images added. Optional — JPG, PNG or WebP up to 15 MB each, resized automatically.`}
+                    tooltip="Add up to 8 photos. Drag several in at once, or pick them together — the first image is the main one buyers see in search results and on Marketplace. Use the ✓ button to make another photo the main one."
+                    hint={`${form.images.length} of ${MAX_IMAGES} images added. JPG, PNG or WebP, up to 2 MB each.`}
                     error={imageError}
                     className="field--full"
                   >
@@ -992,7 +1139,7 @@ export default function ProductForm() {
                               </span>
                               <strong>{form.images.length ? 'Add more images' : 'Drag images here, or click to upload'}</strong>
                               <span className="small muted">
-                                JPG, PNG or WebP · up to {MAX_IMAGES} images · first one is the main image
+                                JPG, PNG or WebP · max 2 MB each · up to {MAX_IMAGES} images · first one is the main image
                               </span>
                             </>
                           )}
@@ -1001,11 +1148,69 @@ export default function ProductForm() {
                     </div>
                   </Field>
 
+                  <Field
+                    label="Product video"
+                    htmlFor="product_video"
+                    className="field--full"
+                    error={videoError}
+                    tooltip="A short clip showing the product from all sides or in use. Optional. One video per product."
+                    hint="Optional — one MP4, MOV or WebM video, up to 5 MB."
+                  >
+                    <input
+                      ref={videoInput}
+                      id="product_video"
+                      type="file"
+                      accept={videoAcceptAttribute()}
+                      hidden
+                      onChange={(e) => addVideo(e.target.files?.[0])}
+                    />
+                    {form.video_url ? (
+                      <div className="video-box">
+                        <video className="video-box__player" src={assetUrl(form.video_url)} controls preload="metadata" />
+                        <div className="video-box__actions">
+                          <button type="button" className="btn btn--outline btn--sm" onClick={() => videoInput.current?.click()} disabled={videoUploading}>
+                            {videoUploading ? 'Uploading…' : 'Replace video'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn--ghost btn--sm"
+                            onClick={() => setForm((f) => ({ ...f, video_url: '' }))}
+                            disabled={videoUploading}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="video-box video-box--empty"
+                        onClick={() => videoInput.current?.click()}
+                        disabled={videoUploading}
+                      >
+                        <span className="gallery__icon"><Icon name={videoUploading ? 'upload' : 'plus'} size={18} /></span>
+                        <strong>{videoUploading ? 'Uploading video…' : 'Add a product video'}</strong>
+                        <span className="small muted">MP4, MOV or WebM · up to 5 MB</span>
+                      </button>
+                    )}
+                  </Field>
                 </div>
               ) : null}
 
-              {current === 'variants' ? (
+              {current === 'stock' && rejection ? (
+                <div className="alert alert--error" style={{ marginBottom: 16 }}>
+                  <Icon name="alert" size={17} />
+                  <p>
+                    <strong>Not approved:</strong> {rejection}
+                    <br />
+                    Fix this and save the product to send it back for review.
+                  </p>
+                </div>
+              ) : null}
+
+              {current === 'stock' ? (
                 <div className="stack">
+                  <h3 className="form-section__title">Variants</h3>
                   <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: hadVariants ? 'default' : 'pointer' }}>
                     <input
                       type="checkbox"
@@ -1035,7 +1240,7 @@ export default function ProductForm() {
                                 className="input"
                                 list="option-suggestions"
                                 aria-label={`Option ${index + 1} name`}
-                                placeholder="Option name, e.g. Size"
+                                placeholder="Option name, e.g. Size or Colour"
                                 value={option.name}
                                 disabled={hadVariants}
                                 onChange={(e) => setOptionName(index, e.target.value)}
@@ -1050,7 +1255,7 @@ export default function ProductForm() {
                             <ChipInput
                               label={`${option.name || 'Option'} values`}
                               values={option.values}
-                              placeholder="Type a value and press Enter (S, M, L)"
+                              placeholder="Type a value and press Enter, e.g. Small, Medium, Large"
                               onAdd={(values) => addOptionValues(index, values)}
                               onRemove={(value) => removeOptionValue(index, value)}
                             />
@@ -1073,7 +1278,7 @@ export default function ProductForm() {
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
                             <label style={{ display: 'grid', gap: 3, fontSize: 12 }}>
                               SKU prefix
-                              <input className="input" style={{ width: 130 }} placeholder="TSHIRT" value={bulk.prefix} onChange={(e) => setBulk((b) => ({ ...b, prefix: e.target.value }))} />
+                              <input className="input" style={{ width: 130 }} placeholder="e.g. DIYA" value={bulk.prefix} onChange={(e) => setBulk((b) => ({ ...b, prefix: e.target.value }))} />
                             </label>
                             <label style={{ display: 'grid', gap: 3, fontSize: 12 }}>
                               Price (₹)
@@ -1101,7 +1306,7 @@ export default function ProductForm() {
                                   <th>Price (₹)</th>
                                   <th>Compare at</th>
                                   <th>Stock</th>
-                                  <th>Weight (g)</th>
+                                  <th>Weight (g) <span className="req">*</span></th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -1129,7 +1334,7 @@ export default function ProductForm() {
                     </>
                   ) : (
                     <p className="small muted">
-                      Skip this step for a single product. You will enter its SKU, price and stock next.
+                      Leave this unticked for a single product and enter its SKU, price and stock below.
                     </p>
                   )}
                 </div>
@@ -1138,8 +1343,8 @@ export default function ProductForm() {
               {current === 'metafields' ? (
                 <div className="stack">
                   <p className="small muted">
-                    These are the metafields that exist in your Shopify store. Fill the ones that apply to this
-                    product; blank ones are skipped. They are saved on the Shopify product.
+                    These are the metafields that exist in your Marketplace store. Fill the ones that apply to this
+                    product; blank ones are skipped. They are saved on the Marketplace product.
                   </p>
 
                   {defs.list.filter(isEditable).length > 8 ? (
@@ -1156,10 +1361,14 @@ export default function ProductForm() {
                   {defs.error ? (
                     <div className="alert alert--warn"><Icon name="alert" size={17} /><p>{defs.error}</p></div>
                   ) : null}
-                  {!defs.configured ? <p className="small muted">Shopify is not connected yet.</p> : null}
-                  {defs.loading && !defs.list.length ? <Spinner label="Loading Shopify metafields…" /> : null}
+                  {!defs.configured ? <p className="small muted">Marketplace is not connected yet.</p> : null}
+                  {defs.loading && !defs.list.length ? <Spinner label="Loading Marketplace metafields…" /> : null}
                   {!defs.loading && defs.configured && !defs.error && !defs.list.length ? (
-                    <p className="small muted">No product metafields exist in your Shopify store.</p>
+                    <p className="small muted">
+                      {defs.limited
+                        ? 'There are no extra details to fill in for this product. Continue to the next step.'
+                        : 'No product metafields exist in your Marketplace store.'}
+                    </p>
                   ) : null}
 
                   <div style={{ display: 'grid', gap: 12 }}>
@@ -1195,20 +1404,21 @@ export default function ProductForm() {
 
                   {defs.list.some((d) => !isEditable(d)) ? (
                     <p className="tiny muted">
-                      Not editable here (set them in Shopify): {defs.list.filter((d) => !isEditable(d)).map((d) => d.name).join(', ')}.
+                      Not editable here (set them in Marketplace): {defs.list.filter((d) => !isEditable(d)).map((d) => d.name).join(', ')}.
                     </p>
                   ) : null}
                 </div>
               ) : null}
 
-              {current === 'pricing' ? (
-                <div className="form-grid">
+              {current === 'stock' ? (
+                <div className="form-grid form-section">
+                  <h3 className="form-section__title field--full">Pricing &amp; tax</h3>
                   {hasVariants ? (
                     <div className="field field--full">
                       <div className="alert alert--info">
                         <Icon name="package" size={17} />
                         <p>
-                          SKU, price and compare-at price are set per variant on the <strong>Variants</strong> step.
+                          SKU, price and compare-at price are set per variant in the table above.
                           GST below applies to every variant.
                         </p>
                       </div>
@@ -1220,9 +1430,9 @@ export default function ProductForm() {
                     htmlFor="sku"
                     required
                     error={errors.sku}
-                    tooltip="Your unique stock keeping code. Website and Shopify orders are matched to your product using this SKU, so keep it stable."
+                    tooltip="Your unique stock keeping code. Website and Marketplace orders are matched to your product using this SKU, so keep it stable."
                   >
-                    <input id="sku" className="input" value={form.sku} onChange={set('sku')} placeholder="MT-DRILL-01" />
+                    <input id="sku" className="input" value={form.sku} onChange={set('sku')} placeholder="e.g. KK-DIYA-02" />
                   </Field>
 
                   <Field
@@ -1232,7 +1442,7 @@ export default function ProductForm() {
                     error={errors.price}
                     tooltip="The price buyers pay, excluding GST. GST is added at checkout."
                   >
-                    <input id="price" className="input" type="number" min="0" step="0.01" value={form.price} onChange={set('price')} placeholder="649" />
+                    <input id="price" className="input" type="number" min="0" step="0.01" value={form.price} onChange={set('price')} placeholder="e.g. 499" />
                   </Field>
 
                   <Field
@@ -1249,7 +1459,7 @@ export default function ProductForm() {
                       step="0.01"
                       value={form.compare_at_price}
                       onChange={set('compare_at_price')}
-                      placeholder="899"
+                      placeholder="e.g. 699"
                     />
                   </Field>
 
@@ -1286,19 +1496,23 @@ export default function ProductForm() {
                   </Field>
 
                   <div className="field field--full">
-                    <div className="alert alert--info">
-                      <Icon name="percent" size={17} />
-                      <p>
-                        You receive the product value plus GST minus the platform fee. Shipping is charged to the
-                        buyer only when MeChitrakar fulfils the order.
-                      </p>
-                    </div>
+                    <strong className="small" style={{ display: "block", marginBottom: 6 }}>GST &amp; commission per sale</strong>
+                    <FeeBreakdown
+                      rows={
+                        hasVariants
+                          ? variants.map((v) => ({ label: v.option_values.join(' / '), price: v.price }))
+                          : [{ label: 'single', price: form.price }]
+                      }
+                      gstRate={selectedHsn ? selectedHsn.gst_rate : null}
+                      feePercent={feePercent}
+                    />
                   </div>
                 </div>
               ) : null}
 
-              {current === 'inventory' ? (
-                <div className="form-grid">
+              {current === 'stock' ? (
+                <div className="form-grid form-section">
+                  <h3 className="form-section__title field--full">Inventory</h3>
                   {hasVariants ? null : (
                     <>
                   <Field
@@ -1308,12 +1522,13 @@ export default function ProductForm() {
                     error={errors.stock}
                     tooltip="How many units you can ship right now. Set 0 to keep the product listed but unavailable."
                   >
-                    <input id="stock" className="input" type="number" min="0" step="1" value={form.stock} onChange={set('stock')} placeholder="120" />
+                    <input id="stock" className="input" type="number" min="0" step="1" value={form.stock} onChange={set('stock')} placeholder="e.g. 25" />
                   </Field>
 
                   <Field
                     label="Weight (grams)"
                     htmlFor="weight_grams"
+                    required
                     error={errors.weight_grams}
                     tooltip="Packed weight per unit. Couriers use it to calculate shipping, so an accurate value avoids charge corrections."
                   >
@@ -1325,7 +1540,7 @@ export default function ProductForm() {
                       step="1"
                       value={form.weight_grams}
                       onChange={set('weight_grams')}
-                      placeholder="480"
+                      placeholder="e.g. 350"
                     />
                   </Field>
 
@@ -1380,7 +1595,7 @@ export default function ProductForm() {
                   <div className="review-block">
                     <div className="review-block__head">
                       <strong>Pricing &amp; tax</strong>
-                      <button type="button" className="link-btn" onClick={() => setStep(3)}>Edit</button>
+                      <button type="button" className="link-btn" onClick={() => setStep(1)}>Edit</button>
                     </div>
                     <div className="review-grid">
                       {hasVariants ? (
@@ -1400,7 +1615,7 @@ export default function ProductForm() {
                   <div className="review-block">
                     <div className="review-block__head">
                       <strong>Inventory</strong>
-                      <button type="button" className="link-btn" onClick={() => setStep(4)}>Edit</button>
+                      <button type="button" className="link-btn" onClick={() => setStep(1)}>Edit</button>
                     </div>
                     <div className="review-grid">
                       <div>
@@ -1469,7 +1684,7 @@ export default function ProductForm() {
               </button>
               {isLast ? (
                 <button type="button" className="btn btn--primary" onClick={submit} disabled={saving}>
-                  {saving ? 'Saving…' : editing ? 'Save changes' : 'Publish product'}
+                  {saving ? 'Saving…' : editing ? 'Save changes' : 'Submit for approval'}
                   <Icon name="check" size={16} />
                 </button>
               ) : (
@@ -1491,6 +1706,70 @@ export default function ProductForm() {
           />
         </div>
       </div>
+
+      <Modal
+        open={categoryModal}
+        onClose={() => setCategoryModal(false)}
+        title="Add a category"
+        subtitle="Name the category your product belongs to. It is added to the list for everyone."
+        footer={
+          <>
+            <button type="button" className="btn btn--ghost" onClick={() => setCategoryModal(false)}>Cancel</button>
+            <button type="button" className="btn btn--primary" onClick={saveCategory} disabled={categorySaving}>
+              {categorySaving ? 'Adding…' : 'Add and select'}
+            </button>
+          </>
+        }
+      >
+        <Field label="Category name" htmlFor="new_category_name" required error={categoryError} hint="e.g. Pooja Essentials, Festive Decor, Handloom Textiles">
+          <input
+            id="new_category_name"
+            className="input"
+            value={categoryName}
+            maxLength={60}
+            autoFocus
+            placeholder="e.g. Pooja Essentials"
+            onChange={(e) => {
+              setCategoryName(e.target.value);
+              setCategoryError('');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                saveCategory();
+              }
+            }}
+          />
+        </Field>
+      </Modal>
+
+      <Modal
+        open={Boolean(submitted)}
+        onClose={() => navigate('/products')}
+        title="Submitted for approval"
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => window.location.assign('/products/new')}
+            >
+              Add another product
+            </button>
+            <button type="button" className="btn btn--primary" onClick={() => navigate('/products')}>
+              Go to my products
+            </button>
+          </>
+        }
+      >
+        <div className="submitted">
+          <span className="submitted__icon"><Icon name="checkCircle" size={30} /></span>
+          <p>
+            <strong>{submitted}</strong> has been submitted. The MeChitrakar team will review it, and it goes live on
+            the store once approved. You can still edit it from My products while it is under review.
+          </p>
+        </div>
+      </Modal>
 
       <Modal
         open={hsnModal}

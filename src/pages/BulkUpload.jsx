@@ -116,7 +116,7 @@ export default function BulkUpload() {
       <div className="page__head">
         <div>
           <h2>Bulk upload products</h2>
-          <p>Import your catalogue straight from Shopify using their product export format.</p>
+          <p>Import your catalogue using the Marketplace product export format.</p>
         </div>
         <div className="page__actions">
           <button type="button" className="btn btn--outline" onClick={downloadTemplate}>
@@ -133,7 +133,7 @@ export default function BulkUpload() {
           <div className="card__head">
             <div>
               <h3>Upload CSV</h3>
-              <p>Export from Shopify Admin → Products → Export → All products → Plain CSV.</p>
+              <p>Export from your store admin → Products → Export → All products → Plain CSV.</p>
             </div>
           </div>
           <div className="card__body">
@@ -156,7 +156,7 @@ export default function BulkUpload() {
                 }}
               >
                 <Icon name="upload" size={26} />
-                <strong>{fileName || 'Drag and drop your Shopify CSV'}</strong>
+                <strong>{fileName || 'Drag and drop your Marketplace CSV'}</strong>
                 <span>or click to browse · up to 500 products and 2 MB</span>
                 <input
                   ref={fileRef}
@@ -175,7 +175,7 @@ export default function BulkUpload() {
                       <Icon name="info" size={15} />
                     </button>
                     <span className="tip__bubble">
-                      The first row must contain the Shopify column names. Products are matched by Variant SKU;
+                      The first row must contain the Marketplace column names. Products are matched by Variant SKU;
                       existing SKUs are skipped instead of duplicated.
                     </span>
                   </span>
@@ -214,7 +214,7 @@ export default function BulkUpload() {
             </div>
             <div className="card__body">
               <p className="form-note" style={{ marginBottom: 10 }}>
-                Only these columns are read. Missing columns are ignored, so a full Shopify export works as-is.
+                Only these columns are read. Missing columns are ignored, so a full Marketplace export works as-is.
               </p>
               <div className="stack" style={{ gap: 6 }}>
                 {[
@@ -238,7 +238,7 @@ export default function BulkUpload() {
                 {COLUMN_NAMES}
               </div>
               <p className="form-note" style={{ marginTop: 10 }}>
-                GST is applied from your category defaults. Category is matched by the Shopify “Type” column, falling
+                GST is applied from your category defaults. Category is matched by the Marketplace “Type” column, falling
                 back to Other.
               </p>
             </div>

@@ -37,7 +37,7 @@ export default function AdminOrders() {
       if (selected?.id === orderId && data.order) setSelected(data.order);
       toast.success(`Order updated to ${titleCase(nextStatus)}.`);
       if (data.shopify_sync && !data.shopify_sync.skipped && !data.shopify_sync.synced) {
-        toast.error(data.shopify_sync.message || 'Shopify could not be updated.');
+        toast.error(data.shopify_sync.message || 'Marketplace could not be updated.');
       }
     } catch (err) {
       toast.error(err.message);
@@ -113,7 +113,7 @@ export default function AdminOrders() {
                         </button>
                         <div className="tiny muted">
                           {formatDate(order.placed_at)} · {order.items_count} item(s)
-                          {order.source === 'shopify' ? ' · Shopify' : ''}
+                          {order.source === 'shopify' ? ' · Marketplace' : ''}
                         </div>
                       </td>
                       <td>

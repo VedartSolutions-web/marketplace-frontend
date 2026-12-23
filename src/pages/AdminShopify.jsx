@@ -101,7 +101,7 @@ export default function AdminShopify() {
           auto_import_orders: options.auto_import_orders,
         },
       });
-      toast.success('Shopify options saved.');
+      toast.success('Marketplace options saved.');
       await load();
     } catch (err) {
       toast.error(err.message);
@@ -128,7 +128,7 @@ export default function AdminShopify() {
   if (loading) {
     return (
       <div className="card">
-        <Spinner label="Loading Shopify settings…" />
+        <Spinner label="Loading Marketplace settings…" />
       </div>
     );
   }
@@ -142,7 +142,7 @@ export default function AdminShopify() {
     <div className="page-fade">
       <div className="page__head">
         <div>
-          <h2>Shopify</h2>
+          <h2>Marketplace</h2>
           <p>
             The store connection is configured in the backend <code>.env</code> file. This page shows its status,
             sets what gets synced, and runs imports.
@@ -163,7 +163,7 @@ export default function AdminShopify() {
         <div className="alert alert--error" style={{ marginBottom: 16 }}>
           <Icon name="alert" size={17} />
           <p>
-            Last Shopify error: <strong>{connection.last_error}</strong>
+            Last Marketplace error: <strong>{connection.last_error}</strong>
           </p>
         </div>
       ) : null}
@@ -240,7 +240,7 @@ export default function AdminShopify() {
           <div className="card__head">
             <div>
               <h3>Sync options</h3>
-              <p>Where imported products land, and whether seller products go to the Shopify sales channel.</p>
+              <p>Where imported products land, and whether seller products go to the Marketplace sales channel.</p>
             </div>
           </div>
           <div className="card__body">
@@ -248,7 +248,7 @@ export default function AdminShopify() {
               <Field
                 label="Products imported as"
                 htmlFor="seller_id"
-                hint="Shopify products are added to this seller's catalogue."
+                hint="Marketplace products are added to this seller's catalogue."
               >
                 <select id="seller_id" className="input" value={options.seller_id} onChange={setOption('seller_id')}>
                   <option value="">Choose a seller…</option>
@@ -263,7 +263,7 @@ export default function AdminShopify() {
               <Field
                 label="Default category"
                 htmlFor="category_id"
-                hint="Used when the Shopify product type does not match a category."
+                hint="Used when the Marketplace product type does not match a category."
               >
                 <select
                   id="category_id"
@@ -315,7 +315,7 @@ export default function AdminShopify() {
                     ? 'Configure the connection first.'
                     : channels.length
                       ? channels.map((channel) => channel.name).join(', ')
-                      : 'Could not read channels from Shopify — see the sync log.'}
+                      : 'Could not read channels from Marketplace — see the sync log.'}
                 </p>
               </div>
             </div>
@@ -328,14 +328,14 @@ export default function AdminShopify() {
               />
               <span>
                 <strong>Import new orders automatically</strong>
-                <small>Uses the Shopify order webhook; orders are matched to products by SKU.</small>
+                <small>Uses the Marketplace order webhook; orders are matched to products by SKU.</small>
               </span>
             </label>
 
             <div className="alert alert--info">
               <Icon name="box" size={17} />
               <p>
-                A seller's product is created in Shopify as an unpublished listing. Publishing it to the
+                A seller's product is created in Marketplace as an unpublished listing. Publishing it to the
                 sales channel above is an admin action, done from <strong>Seller products</strong>.
               </p>
             </div>
@@ -343,7 +343,7 @@ export default function AdminShopify() {
             <div className="alert alert--info">
               <Icon name="info" size={17} />
               <p>
-                Do not forget <code>write_publications</code>: without it Shopify creates the product but cannot
+                Do not forget <code>write_publications</code>: without it Marketplace creates the product but cannot
                 publish it to the sales channel. Full scopes: <strong>{SCOPES.join(', ')}</strong>.
               </p>
             </div>
@@ -361,14 +361,14 @@ export default function AdminShopify() {
           <div className="card__head">
             <div>
               <h3>Sync</h3>
-              <p>{data?.synced_products || 0} marketplace products are linked to Shopify.</p>
+              <p>{data?.synced_products || 0} products are linked to the Marketplace store.</p>
             </div>
           </div>
           <div className="card__body">
             <div className="form-grid">
               <div className="sync-block">
                 <h4>Import products</h4>
-                <p className="tiny muted">Pull products from Shopify into the marketplace catalogue (matched by SKU).</p>
+                <p className="tiny muted">Pull products from the Marketplace store into the seller catalogue (matched by SKU).</p>
                 <div className="row" style={{ gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
                   <Field label="How many" htmlFor="import_limit" className="grow">
                     <input
@@ -412,7 +412,7 @@ export default function AdminShopify() {
               <div className="sync-block">
                 <h4>Push products</h4>
                 <p className="tiny muted">
-                  Create products Shopify has not seen yet, or refresh the ones that changed in the marketplace
+                  Create products Marketplace has not seen yet, or refresh the ones that changed in the seller panel
                   (title, description, price, status, new images). Updating linked products never changes which ones
                   are live on a channel — publish those from <strong>Seller products</strong>. 25 per run.
                 </p>
@@ -427,7 +427,7 @@ export default function AdminShopify() {
                           ? `Pushed ${r.pushed} product(s)${
                               r.unpublished ? `, ${r.unpublished} not published to a channel` : ''
                             }.`
-                          : 'Every product already has a Shopify copy.',
+                          : 'Every product already has a Marketplace copy.',
                       )
                     }
                   >
@@ -456,7 +456,7 @@ export default function AdminShopify() {
             <div className="sync-block">
               <h4>Import orders</h4>
               <p className="tiny muted">
-                Fetches recent orders from Shopify. Each SKU is routed to the seller who owns it; unmatched SKUs are
+                Fetches recent orders from Marketplace. Each SKU is routed to the seller who owns it; unmatched SKUs are
                 reported.
               </p>
               <div className="row" style={{ gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
@@ -471,7 +471,7 @@ export default function AdminShopify() {
                     onChange={(e) => setOrderLimit(e.target.value)}
                   />
                 </Field>
-                <Field label="Shopify search (optional)" htmlFor="order_query" className="grow">
+                <Field label="Marketplace search (optional)" htmlFor="order_query" className="grow">
                   <input
                     id="order_query"
                     className="input"
@@ -535,11 +535,11 @@ export default function AdminShopify() {
           <div className="card__head">
             <div>
               <h3>Sync log</h3>
-              <p>The last 10 Shopify operations.</p>
+              <p>The last 10 Marketplace operations.</p>
             </div>
           </div>
           {logs.length === 0 ? (
-            <EmptyState icon="spark" title="No Shopify activity yet" text="Run a sync to see the results here." />
+            <EmptyState icon="spark" title="No Marketplace activity yet" text="Run a sync to see the results here." />
           ) : (
             <div className="table-wrap">
               <table className="table">

@@ -243,7 +243,7 @@ export default function AdminSellers() {
                 <p>
                   This seller has {removing.orders} order{removing.orders === 1 ? '' : 's'}, so the account is
                   <strong> closed</strong>, not deleted: they can no longer sign in, their {removing.products} product
-                  {removing.products === 1 ? '' : 's'} are taken off sale and removed from Shopify, and their orders and
+                  {removing.products === 1 ? '' : 's'} are taken off sale and removed from Marketplace, and their orders and
                   payouts stay for your records. Any unpaid payouts still need to be paid. You can restore the account later.
                 </p>
               </div>
@@ -252,7 +252,8 @@ export default function AdminSellers() {
                 <Icon name="alert" size={17} />
                 <p>
                   This seller has no orders, so the account is <strong>deleted permanently</strong>: their profile, KYC
-                  documents and {removing.products} product{removing.products === 1 ? '' : 's'} are removed, This cannot be undone.
+                  documents and {removing.products} product{removing.products === 1 ? '' : 's'} are removed, including
+                  from Marketplace. This cannot be undone.
                 </p>
               </div>
             )}

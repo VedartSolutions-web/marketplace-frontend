@@ -6,8 +6,40 @@ const SHOPIFY_FILTERS = [
   { value: 'all', label: 'All listings' },
   { value: 'waiting', label: 'Waiting to publish' },
   { value: 'live', label: 'Live on channel' },
-  { value: 'none', label: 'Not on Shopify' },
+  { value: 'none', label: 'Not on Marketplace' },
+  { value: 'rejected', label: 'Rejected' },
 ];
+
+const REJECT_REASONS = [
+  'Images are unclear, low quality or do not show the product',
+  'Title or description is incomplete or misleading',
+  'Wrong category or HSN code',
+  'Price or stock looks incorrect',
+  'Duplicate of an existing listing',
+  'This product is not allowed on MeChitrakar',
+];
+
+const canReject = (items) => !items.some((i) => i.shopify_published_at) && !items.every((i) => i.rejected_at);
+
+function ReviewBadge({ items }) {
+  const rejected = items.find((i) => i.rejected_at);
+  if (rejected) {
+    return (
+      <div style={{ marginTop: 4 }}>
+        <Badge status="rejected">Rejected</Badge>
+        <div className="reject-reason" title={rejected.rejection_reason}>
+          {rejected.rejection_reason.length > 90 ? `${rejected.rejection_reason.slice(0, 90)}…` : rejected.rejection_reason}
+        </div>
+      </div>
+    );
+  }
+  if (items.some((i) => i.shopify_published_at)) return null;
+  return (
+    <div style={{ marginTop: 4 }}>
+      <Badge status="in_review">In review</Badge>
+    </div>
+  );
+}
 
 // Sellers create the Shopify product unpublished, so "on Shopify" alone says
 // nothing about whether buyers can see it.
@@ -18,8 +50,8 @@ const shopifyState = (product) => {
 
 const publishLabel = (product) => {
   const state = shopifyState(product);
-  if (state === 'none') return 'Publish to Shopify';
-  return state === 'live' ? 'Update on Shopify' : 'Publish to channel';
+  if (state === 'none') return 'Publish to Marketplace';
+  return state === 'live' ? 'Update on Marketplace' : 'Publish to channel';
 };
 
 /**
@@ -61,6 +93,42 @@ export default function AdminProducts() {
   const [detail, setDetail] = useState(null);
   const [publishing, setPublishing] = useState(null);
   const [open, setOpen] = useState({});
+  const [rejectTarget, setRejectTarget] = useState(null); // { title, items }
+  const [reject, setReject] = useState({ reason: '', details: '' });
+  const [rejecting, setRejecting] = useState(false);
+  const [rejectError, setRejectError] = useState('');
+
+  const openReject = (title, items) => {
+    setReject({ reason: '', details: '' });
+    setRejectError('');
+    setRejectTarget({ title, items });
+  };
+
+  const submitReject = async () => {
+    const other = reject.reason === '__other';
+    const details = reject.details.trim();
+    if (!reject.reason) return setRejectError('Choose a reason.');
+    if (other && details.length < 5) return setRejectError('Write the reason for rejection.');
+    const text = other ? details : details ? `${reject.reason}. ${details}` : reject.reason;
+    setRejecting(true);
+    setRejectError('');
+    try {
+      const result = await api('/admin/products/reject', {
+        method: 'POST',
+        body: { product_ids: rejectTarget.items.map((i) => i.id), reason: text },
+      });
+      toast.success(
+        `“${rejectTarget.title}” rejected.${result.emailed ? ' The seller has been emailed the reason.' : ''}`,
+      );
+      setRejectTarget(null);
+      setDetail(null);
+      await load();
+    } catch (err) {
+      setRejectError(err.message);
+    } finally {
+      setRejecting(false);
+    }
+  };
 
   const load = async (next = filters) => {
     setLoading(true);
@@ -102,12 +170,12 @@ export default function AdminProducts() {
         body: { product_ids: [product.id], publish: true },
       });
       const row = result.results?.[0];
-      if (!row?.ok) throw new Error(row?.error || 'Shopify did not accept this product.');
+      if (!row?.ok) throw new Error(row?.error || 'Marketplace did not accept this product.');
       if (row.published) {
-        toast.success(`“${product.title}” published to ${row.sales_channel || 'Shopify'}.`);
+        toast.success(`“${product.title}” published to ${row.sales_channel || 'Marketplace'}.`);
       } else {
         toast.info(
-          `“${product.title}” was saved on Shopify but not published to a sales channel${
+          `“${product.title}” was saved on Marketplace but not published to a sales channel${
             row.warnings?.length ? `: ${row.warnings[0]}` : '.'
           }`,
         );
@@ -149,6 +217,7 @@ export default function AdminProducts() {
                     </td>
                     <td>
                       <Badge status={product.status} />
+                      <ReviewBadge items={[product]} />
                     </td>
                     <td className="table__num">{inr(product.price)}</td>
                     <td className="table__num">{product.stock}</td>
@@ -163,11 +232,11 @@ export default function AdminProducts() {
                       ) : shopifyState(product) === 'waiting' ? (
                         <>
                           <span className="badge badge--pending">Waiting to publish</span>
-                          <div className="tiny muted">in Shopify, not on the channel</div>
+                          <div className="tiny muted">in Marketplace, not on the channel</div>
                         </>
                       ) : (
                         <>
-                          <span className="badge badge--draft">Not on Shopify</span>
+                          <span className="badge badge--draft">Not on Marketplace</span>
                           <div className="tiny muted">no store copy yet</div>
                         </>
                       )}
@@ -189,6 +258,15 @@ export default function AdminProducts() {
                         >
                           {publishing === product.id ? 'Publishing…' : publishLabel(product)}
                         </button>
+                        {canReject([product]) ? (
+                          <button
+                            type="button"
+                            className="btn btn--danger-outline btn--sm"
+                            onClick={() => openReject(product.title, [product])}
+                          >
+                            Reject
+                          </button>
+                        ) : null}
                       </div>
                     </td>
                   </tr>
@@ -201,7 +279,7 @@ export default function AdminProducts() {
       <div className="page__head">
         <div>
           <h2>Seller products</h2>
-          <p>Every listing sellers have added. Review one, then publish it to your Shopify sales channel.</p>
+          <p>Every listing sellers have added. Review one, then publish it to your Marketplace sales channel.</p>
         </div>
         <div className="page__actions">
           <button type="button" className="btn btn--ghost" onClick={() => load()} disabled={loading}>
@@ -232,7 +310,7 @@ export default function AdminProducts() {
                 ))}
               </select>
             </Field>
-            <Field label="Shopify" htmlFor="product_shopify">
+            <Field label="Marketplace" htmlFor="product_shopify">
               <select id="product_shopify" className="input" value={filters.shopify} onChange={updateFilter('shopify')}>
                 {SHOPIFY_FILTERS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -247,7 +325,7 @@ export default function AdminProducts() {
             <div className="alert alert--warn">
               <Icon name="info" size={17} />
               <p>
-                Shopify is not configured for this environment, so publishing is disabled. Add{' '}
+                Marketplace is not configured for this environment, so publishing is disabled. Add{' '}
                 <code>SHOPIFY_SHOP_DOMAIN</code> and <code>SHOPIFY_ACCESS_TOKEN</code> to the backend{' '}
                 <code>.env</code> to enable it.
               </p>
@@ -284,7 +362,7 @@ export default function AdminProducts() {
                   <th>Status</th>
                   <th className="table__num">Price</th>
                   <th className="table__num">Stock</th>
-                  <th>Shopify</th>
+                  <th>Marketplace</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -321,7 +399,10 @@ export default function AdminProducts() {
                           {lead.seller_name || '—'}
                           <div className="tiny muted">{lead.seller_email}</div>
                         </td>
-                        <td><Badge status={group.anyActive ? 'active' : lead.status} /></td>
+                        <td>
+                          <Badge status={group.anyActive ? 'active' : lead.status} />
+                          <ReviewBadge items={group.items} />
+                        </td>
                         <td className="table__num">
                           {group.minPrice === group.maxPrice ? inr(group.minPrice) : `${inr(group.minPrice)} – ${inr(group.maxPrice)}`}
                         </td>
@@ -335,11 +416,11 @@ export default function AdminProducts() {
                           ) : state === 'waiting' ? (
                             <>
                               <span className="badge badge--pending">Waiting to publish</span>
-                              <div className="tiny muted">in Shopify, not on the channel</div>
+                              <div className="tiny muted">in Marketplace, not on the channel</div>
                             </>
                           ) : (
                             <>
-                              <span className="badge badge--draft">Not on Shopify</span>
+                              <span className="badge badge--draft">Not on Marketplace</span>
                               <div className="tiny muted">no store copy yet</div>
                             </>
                           )}
@@ -361,6 +442,15 @@ export default function AdminProducts() {
                             >
                               {publishing === lead.id ? 'Publishing…' : publishLabel(shared)}
                             </button>
+                            {canReject(group.items) ? (
+                              <button
+                                type="button"
+                                className="btn btn--danger-outline btn--sm"
+                                onClick={() => openReject(lead.title.split(' - ')[0], group.items)}
+                              >
+                                Reject
+                              </button>
+                            ) : null}
                           </div>
                         </td>
                       </tr>
@@ -399,6 +489,15 @@ export default function AdminProducts() {
             <button type="button" className="btn btn--ghost" onClick={() => setDetail(null)}>
               Close
             </button>
+            {detail && canReject(detail.__variants || [detail]) ? (
+              <button
+                type="button"
+                className="btn btn--danger-outline"
+                onClick={() => openReject(detail.title.split(' - ')[0], detail.__variants || [detail])}
+              >
+                Reject
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn btn--primary"
@@ -509,6 +608,7 @@ export default function AdminProducts() {
               <div>
                 <div className="tiny muted">Listing status</div>
                 <Badge status={detail.status} />
+                <ReviewBadge items={detail.__variants || [detail]} />
               </div>
             </div>
 
@@ -525,7 +625,7 @@ export default function AdminProducts() {
                 <p>
                   {detail.shopify_published_at
                     ? `Live on ${connection?.connection?.sales_channel || 'the sales channel'} since ${formatDate(detail.shopify_published_at)}.`
-                    : `In the Shopify admin, not published to ${connection?.connection?.sales_channel || 'a sales channel'} yet — press ${publishLabel(detail)} to make it live.`}
+                    : `In the Marketplace admin, not published to ${connection?.connection?.sales_channel || 'a sales channel'} yet — press ${publishLabel(detail)} to make it live.`}
                   {' '}Synced {detail.shopify_synced_at ? formatDate(detail.shopify_synced_at) : 'recently'}.
                   {connection?.configuration?.shop_domain ? (
                     <>
@@ -539,7 +639,7 @@ export default function AdminProducts() {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        Open in Shopify
+                        Open in Marketplace
                       </a>
                     </>
                   ) : null}
@@ -549,13 +649,70 @@ export default function AdminProducts() {
                 </p>
               ) : (
                 <p>
-                  Not on Shopify yet. Publishing creates the product, its variants and gallery, then publishes it to{' '}
+                  Not on Marketplace yet. Publishing creates the product, its variants and gallery, then publishes it to{' '}
                   <strong>{connection?.connection?.sales_channel || 'Online Store'}</strong>.
                 </p>
               )}
             </div>
           </div>
         ) : null}
+      </Modal>
+
+      <Modal
+        open={Boolean(rejectTarget)}
+        onClose={() => !rejecting && setRejectTarget(null)}
+        title="Reject this product?"
+        subtitle={rejectTarget ? `“${rejectTarget.title}”${rejectTarget.items.length > 1 ? ` · all ${rejectTarget.items.length} variants` : ''}` : ''}
+        size="sm"
+        footer={
+          <>
+            <button type="button" className="btn btn--ghost" onClick={() => setRejectTarget(null)} disabled={rejecting}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn--danger" onClick={submitReject} disabled={rejecting}>
+              {rejecting ? 'Rejecting…' : 'Reject and email seller'}
+            </button>
+          </>
+        }
+      >
+        <div className="stack">
+          <Field label="Reason for rejection" htmlFor="reject_reason" required>
+            <select
+              id="reject_reason"
+              className="input"
+              value={reject.reason}
+              onChange={(e) => { setRejectError(''); setReject((r) => ({ ...r, reason: e.target.value })); }}
+            >
+              <option value="">Choose a reason…</option>
+              {REJECT_REASONS.map((r) => (
+                <option key={r} value={r}>{r}</option>
+              ))}
+              <option value="__other">Other (write the reason)</option>
+            </select>
+          </Field>
+          <Field
+            label={reject.reason === '__other' ? 'Reason' : 'Details for the seller (optional)'}
+            htmlFor="reject_details"
+            required={reject.reason === '__other'}
+            hint="The seller sees this in their product list and in the email."
+          >
+            <textarea
+              id="reject_details"
+              className="input"
+              rows={4}
+              maxLength={900}
+              value={reject.details}
+              onChange={(e) => setReject((r) => ({ ...r, details: e.target.value }))}
+              placeholder="e.g. The main photo is blurred. Upload a clear photo on a plain background."
+            />
+          </Field>
+          {rejectError ? (
+            <div className="alert alert--error">
+              <Icon name="alert" size={17} />
+              <p>{rejectError}</p>
+            </div>
+          ) : null}
+        </div>
       </Modal>
     </div>
   );

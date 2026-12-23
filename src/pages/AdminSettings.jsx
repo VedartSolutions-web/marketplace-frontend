@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, inr } from '../api.js';
 import { Field, Icon, Spinner, useToast } from '../components/UI.jsx';
+import FormMetafieldsCard from '../components/FormMetafieldsCard.jsx';
 
 export default function AdminSettings() {
   const toast = useToast();
@@ -185,7 +186,7 @@ export default function AdminSettings() {
         <div className="card">
           <div className="card__head">
             <div>
-              <h3>Shopify &amp; sales channels</h3>
+              <h3>Marketplace &amp; sales channels</h3>
               <p>Seller products reach shop.mechitrakar.com through this store connection.</p>
             </div>
             {shopify?.configuration?.configured ? (
@@ -209,7 +210,7 @@ export default function AdminSettings() {
                 <p className="tiny muted">{shopify?.connection?.sales_channel || 'Online Store (default)'}</p>
               </div>
               <div className="sync-block">
-                <h4>Listings on Shopify</h4>
+                <h4>Listings on Marketplace</h4>
                 <p className="tiny muted">{shopify?.synced_products || 0} seller product(s) linked</p>
               </div>
               <div className="sync-block">
@@ -221,14 +222,14 @@ export default function AdminSettings() {
             <div className="alert alert--info">
               <Icon name="box" size={17} />
               <p>
-                When a seller edits a product, Shopify keeps its old copy until you refresh it. After a batch of
+                When a seller edits a product, Marketplace keeps its old copy until you refresh it. After a batch of
                 seller edits, press <strong>Update linked products</strong>.
               </p>
             </div>
 
             <div className="row-between">
               <Link className="btn btn--outline" to="/admin/shopify">
-                All Shopify options, imports &amp; logs
+                All Marketplace options, imports &amp; logs
               </Link>
               <button
                 type="button"
@@ -241,6 +242,8 @@ export default function AdminSettings() {
             </div>
           </div>
         </div>
+
+        <FormMetafieldsCard />
       </div>
     </div>
   );

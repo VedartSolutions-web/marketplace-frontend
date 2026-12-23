@@ -253,7 +253,7 @@ export default function Dashboard() {
                     </button>
                     <button type="button" className="quick-action" onClick={() => navigate('/products/bulk')}>
                       <span className="quick-action__icon"><Icon name="upload" size={17} /></span>
-                      <span><strong>Bulk upload</strong><span>Import a Shopify CSV</span></span>
+                      <span><strong>Bulk upload</strong><span>Import a Marketplace CSV</span></span>
                       <Icon name="chevronRight" size={16} />
                     </button>
                     <button type="button" className="quick-action" onClick={() => navigate('/orders')}>

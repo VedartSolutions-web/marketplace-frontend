@@ -28,6 +28,41 @@ const variantName = (product, baseTitle) =>
   product.variant_label ||
   (product.title.startsWith(baseTitle) ? product.title.slice(baseTitle.length).replace(/^\s*-\s*/, '') || product.title : product.title);
 
+const FILTERS = [
+  { value: 'all', label: 'All products' },
+  { value: 'in_review', label: 'In review' },
+  { value: 'rejected', label: 'Rejected' },
+  { value: 'active', label: 'Active' },
+  { value: 'draft', label: 'Draft' },
+  { value: 'archived', label: 'Archived' },
+];
+
+/**
+ * A listing is live only once an admin approves (publishes) it. Until then it
+ * is "In review"; a rejected one shows the admin's reason.
+ */
+function ReviewStatus({ items }) {
+  const rejected = items.find((i) => i.review_status === 'rejected');
+  const lead = items[0];
+  if (lead.status === 'archived' || lead.status === 'draft') return <Badge status={lead.status} />;
+  if (rejected) {
+    return (
+      <>
+        <Badge status="rejected">Rejected</Badge>
+        <div className="reject-reason">{rejected.rejection_reason}</div>
+        <div className="tiny muted">Edit and save to resubmit.</div>
+      </>
+    );
+  }
+  if (items.some((i) => i.review_status === 'approved')) return <Badge status="active">Active</Badge>;
+  return (
+    <>
+      <Badge status="in_review">In review</Badge>
+      <div className="tiny muted">Waiting for admin approval</div>
+    </>
+  );
+}
+
 export default function Products() {
   const { profileComplete, profile } = useAuth();
   const toast = useToast();
@@ -64,7 +99,7 @@ export default function Products() {
       setProducts((list) => list.filter((p) => p.id !== deleteTarget.id));
       toast.success(
         deleteTarget.shopify_product_id && result.shopify?.ok
-          ? `“${deleteTarget.title}” deleted from the marketplace and Shopify.`
+          ? `“${deleteTarget.title}” deleted from the marketplace.`
           : `“${deleteTarget.title}” deleted from the marketplace.`,
       );
       setDeleteTarget(null);
@@ -107,12 +142,7 @@ export default function Products() {
                       {product.stock <= 5 ? <div className="tiny" style={{ color: 'var(--danger)' }}>Low</div> : null}
                     </td>
                     <td>
-                      <Badge status={product.status} />
-                      {product.shopify_synced_at ? (
-                        <div style={{ marginTop: 4 }}>
-                          <Badge status="shopify">Shopify</Badge>
-                        </div>
-                      ) : null}
+                      <ReviewStatus items={[product]} />
                     </td>
                     <td>
                       <div className="row-actions">
@@ -167,14 +197,14 @@ export default function Products() {
           />
         </div>
         <div className="filters">
-          {['all', 'active', 'draft', 'archived'].map((s) => (
+          {FILTERS.map((f) => (
             <button
-              key={s}
+              key={f.value}
               type="button"
-              className={`chip ${status === s ? 'chip--active' : ''}`}
-              onClick={() => setStatus(s)}
+              className={`chip ${status === f.value ? 'chip--active' : ''}`}
+              onClick={() => setStatus(f.value)}
             >
-              {s === 'all' ? 'All products' : s[0].toUpperCase() + s.slice(1)}
+              {f.label}
             </button>
           ))}
         </div>
@@ -190,7 +220,7 @@ export default function Products() {
             text={
               search
                 ? 'Try a different title or SKU.'
-                : 'Add your first product one at a time, or import your whole catalogue from a Shopify CSV.'
+                : 'Add your first product one at a time, or import your whole catalogue from a Marketplace CSV.'
             }
             action={
               !search ? (
@@ -228,7 +258,6 @@ export default function Products() {
                   const hi = Math.max(...prices);
                   const stock = group.items.reduce((sum, i) => sum + Number(i.stock || 0), 0);
                   const expanded = Boolean(open[group.key]);
-                  const anyActive = group.items.some((i) => i.status === 'active');
                   return (
                     <Fragment key={group.key}>
                       <tr
@@ -259,7 +288,7 @@ export default function Products() {
                         <td className="table__num">{first.gst_rate}%</td>
                         <td className="table__num">{stock}</td>
                         <td>
-                          <Badge status={anyActive ? 'active' : first.status} />
+                          <ReviewStatus items={group.items} />
                         </td>
                         <td>
                           <div className="row-actions" onClick={(e) => e.stopPropagation()}>
@@ -283,7 +312,7 @@ export default function Products() {
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
         title="Delete this product?"
-        subtitle="This removes the listing from the marketplace and from Shopify. It cannot be undone."
+        subtitle="This removes the listing from the marketplace. It cannot be undone."
         size="sm"
         footer={
           <>
@@ -298,7 +327,7 @@ export default function Products() {
       >
         <p className="muted">
           <strong>{deleteTarget?.title}</strong> (SKU {deleteTarget?.sku}) will be deleted
-          {deleteTarget?.shopify_product_id ? ' here and in Shopify' : ' from the marketplace'}. Past orders keep
+          {' from the marketplace'}. Past orders keep
           their line items and totals.
         </p>
       </Modal>

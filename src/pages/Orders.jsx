@@ -68,7 +68,7 @@ export default function Orders() {
       setOrders((list) => list.map((o) => (o.id === data.order.id ? data.order : o)));
       toast.success(`Order ${data.order.order_number} marked ${titleCase(nextStatus)}.`);
       if (data.shopify_sync && !data.shopify_sync.skipped && !data.shopify_sync.synced) {
-        toast.error(data.shopify_sync.message || 'Shopify could not be updated.');
+        toast.error(data.shopify_sync.message || 'Marketplace could not be updated.');
       }
     } catch (err) {
       toast.error(err.message);
@@ -142,7 +142,7 @@ export default function Orders() {
             <article key={order.id} className="order-card" onClick={() => setSelected(order)}>
               <div className="order-card__head">
                 <strong>{order.order_number}</strong>
-                {order.source === 'shopify' ? <Badge status="shopify">Shopify</Badge> : null}
+                {order.source === 'shopify' ? <Badge status="shopify">Marketplace</Badge> : null}
                 <Badge status={order.items_status || order.status} />
                 <Badge status={order.fulfillment_by === 'mechitrakar' ? 'mechitrakar' : 'seller-fulfil'}>
                   {order.fulfillment_by === 'mechitrakar' ? 'MeChitrakar ships' : 'You ship'}
@@ -218,7 +218,7 @@ export default function Orders() {
 
       <div style={{ border: '1px solid #0000002f', padding: 10, borderRadius: 6, marginTop: 20 }}>
         <p className="muted tiny">
-          <b>Statuses follow Shopify :</b> {SELLER_STATUSES.map((s) => `${titleCase(s)} (${ORDER_STATUS_HELP[s].toLowerCase()})`).join(' *** ')}.
+          <b>Order statuses:</b> {SELLER_STATUSES.map((s) => `${titleCase(s)} (${ORDER_STATUS_HELP[s].toLowerCase()})`).join(' *** ')}.
           Returns are recorded by the MeChitrakar team.
         </p>
       </div>

@@ -257,7 +257,7 @@ export function trackingSlipHtml(order, { trackingNumber = '', carrier = '', sel
     <div class="top">
       <div class="top__code">
         ${awbBarcode}
-        <div class="awb">${reference.source === 'courier' ? 'AWB' : isShopify ? 'SHOPIFY' : 'ORDER'} ${esc(reference.code)}</div>
+        <div class="awb">${reference.source === 'courier' ? 'AWB' : 'ORDER'} ${esc(reference.code)}</div>
       </div>
       <div class="top__boxes">
         <div class="box box--lg">${esc((carrierName || 'SELLER').toUpperCase().slice(0, 14))}</div>
