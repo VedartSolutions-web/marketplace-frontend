@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import LanguageSwitcher from './LanguageSwitcher.jsx';
 import { useAuth } from '../auth.jsx';
 import { Icon, Modal, Spinner } from './UI.jsx';
 import logo from '../public/logo_tm.png'
@@ -9,7 +10,7 @@ const SELLER_NAV = [
   { to: '/products', label: 'Products', icon: 'box' },
   { to: '/orders', label: 'Orders', icon: 'orders' },
   { to: '/payouts', label: 'Payouts', icon: 'wallet' },
-  { to: '/settings', label: 'Settings', icon: 'settings' },
+  { to: '/settings', label: 'Profile', icon: 'user' },
 ];
 
 const ADMIN_NAV = [
@@ -17,10 +18,11 @@ const ADMIN_NAV = [
   { to: '/admin/products', label: 'Seller products', icon: 'box' },
   { to: '/admin/orders', label: 'All orders', icon: 'orders' },
   { to: '/admin/sellers', label: 'Sellers', icon: 'store' },
-  { to: '/admin/product-types', label: 'Product types', icon: 'package' },
-  { to: '/admin/hsn', label: 'HSN codes', icon: 'percent' },
+  { to: '/admin/customers', label: 'Customers', icon: 'users' },
+  { to: '/admin/banners', label: 'Banners', icon: 'image' },
   { to: '/admin/payouts', label: 'Payouts', icon: 'wallet' },
-  { to: '/admin/settings', label: 'Marketplace settings', icon: 'settings' },
+  // Product types and HSN codes are tabs inside Marketplace settings.
+  { to: '/admin/settings', label: 'Marketplace settings', icon: 'settings', also: ['/admin/product-types', '/admin/hsn'] },
 ];
 
 const GATED_PREFIXES = ['/products', '/orders', '/payouts'];
@@ -33,15 +35,17 @@ const TITLES = {
   '/products/bulk': ['Bulk upload', 'Import products from a Marketplace CSV.'],
   '/orders': ['Orders', 'Every order that includes your products.'],
   '/payouts': ['Payouts', 'What you have earned and what is on the way.'],
-  '/settings': ['Settings', 'Store profile and account details.'],
+  '/settings': ['Profile', 'Your business, shipping, payout and banner details.'],
   '/admin/products': ['Seller products', 'Review every seller listing and publish it to Marketplace.'],
   '/admin/orders': ['All orders', 'Marketplace-wide order control.'],
   '/admin/sellers': ['Sellers', 'Onboarding and performance of every seller.'],
-  '/admin/hsn': ['HSN codes', 'The HSN list sellers choose from in Default GST.'],
-  '/admin/product-types': ['Product types', 'Types sellers pick for products, each with its HSN code and GST rate.'],
+  '/admin/customers': ['Customers', 'Everyone who has ordered, with their orders and addresses.'],
+  '/admin/hsn': ['Marketplace settings', 'HSN codes sellers choose from for their products.'],
+  '/admin/product-types': ['Marketplace settings', 'Product types with their HSN code and GST rate.'],
+  '/admin/banners': ['Banners', 'Review seller banners before they show on mechitrakar.com.'],
   '/admin/payouts': ['Seller payouts', 'Release earnings to sellers.'],
   '/admin/shopify': ['Marketplace', 'Connect your store and sync products and orders.'],
-  '/admin/settings': ['Marketplace settings', 'Fees and shipping rules.'],
+  '/admin/settings': ['Marketplace settings', 'Fees, shipping, returns, product types and HSN codes.'],
 };
 
 function pageMeta(pathname) {
@@ -51,7 +55,7 @@ function pageMeta(pathname) {
 }
 
 export default function Layout() {
-  const { user, loading, profileComplete, isAdmin, logout } = useAuth();
+  const { user, loading, profileComplete, isAdmin, logout, impersonatedBy, backToAdmin } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [navOpen, setNavOpen] = useState(false);
@@ -111,7 +115,7 @@ export default function Layout() {
             />
           </span>
           <div>
-            <strong>MECHITRAKAR</strong>
+            <strong className="notranslate" translate="no">MECHITRAKAR</strong>
             <span>{isAdmin ? 'Marketplace admin' : 'Seller Central'}</span>
           </div>
           <button type="button" className="icon-btn sidebar__close" onClick={() => setNavOpen(false)} aria-label="Close menu">
@@ -125,9 +129,9 @@ export default function Layout() {
             <button
               key={item.to}
               type="button"
-              className={`nav__item ${location.pathname === item.to ? 'nav__item--active' : ''}`}
+              className={`nav__item ${location.pathname === item.to || item.also?.includes(location.pathname) ? 'nav__item--active' : ''}`}
               onClick={() => go(item.to)}
-              aria-current={location.pathname === item.to ? 'page' : undefined}
+              aria-current={location.pathname === item.to || item.also?.includes(location.pathname) ? 'page' : undefined}
             >
               <Icon name={item.icon} size={19} />
               <span>{item.label}</span>
@@ -161,6 +165,7 @@ export default function Layout() {
               title="Sign out"
               aria-label="Sign out"
               onClick={() => {
+                if (impersonatedBy) return backToAdmin();
                 logout();
                 navigate('/login');
               }}
@@ -181,11 +186,27 @@ export default function Layout() {
             {subtitle ? <p>{subtitle}</p> : null}
           </div>
           <div className="topbar__right">
-            <span className="topbar__shop">shop.mechitrakar.com</span>
+            {impersonatedBy ? (
+              <button type="button" className="btn btn--primary btn--sm back-admin" onClick={backToAdmin}>
+                <Icon name="back" size={15} />
+                <span>Back to admin</span>
+              </button>
+            ) : null}
+            <LanguageSwitcher />
+            <span className="topbar__shop notranslate">mechitrakar.com</span>
             <span className="avatar avatar--sm">{initials}</span>
           </div>
         </header>
 
+        {impersonatedBy ? (
+          <div className="impersonate-bar" role="status">
+            <Icon name="user" size={15} />
+            <span>
+              You are viewing <strong>{user.name}</strong>’s seller panel as {impersonatedBy.name}. Bank details are
+              locked in this session.
+            </span>
+          </div>
+        ) : null}
         <main className="page">
           <Outlet />
         </main>

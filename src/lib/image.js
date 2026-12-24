@@ -72,7 +72,7 @@ function encodedBytes(dataUrl) {
  * Validate, resize and encode a picked file.
  * Returns a data URL ready to POST to /seller/products/image.
  */
-export async function prepareImageForUpload(file) {
+export async function prepareImageForUpload(file, { maxEdge = MAX_EDGE } = {}) {
   if (!file) throw new Error('Choose an image file to upload.');
   if (!ACCEPTED.includes(file.type)) throw new Error('Upload a JPG, PNG or WebP image.');
   if (file.size > MAX_FILE_BYTES) {
@@ -82,7 +82,8 @@ export async function prepareImageForUpload(file) {
   const image = await decode(file);
   if (!image.width || !image.height) throw new Error('That file is not a readable image.');
 
-  const scale = Math.min(1, MAX_EDGE / Math.max(image.width, image.height));
+  // Banners are wide (1920 px); products fit a 1400 px square.
+  const scale = Math.min(1, maxEdge / Math.max(image.width, image.height));
   const { canvas } = draw(image, scale);
 
   // PNGs keep their transparency; photos become JPEG, which is far smaller.

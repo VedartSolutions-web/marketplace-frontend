@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import SettingsTabs from '../components/SettingsTabs.jsx';
 import { Link } from 'react-router-dom';
 import { api, inr } from '../api.js';
 import { Field, Icon, Spinner, useToast } from '../components/UI.jsx';
@@ -6,7 +7,7 @@ import FormMetafieldsCard from '../components/FormMetafieldsCard.jsx';
 
 export default function AdminSettings() {
   const toast = useToast();
-  const [form, setForm] = useState({ platform_fee_percent: '', mechitrakar_shipping_fee: '', free_shipping_threshold: '' });
+  const [form, setForm] = useState({ platform_fee_percent: '', mechitrakar_shipping_fee: '', free_shipping_threshold: '', return_period_days: '7' });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [shopify, setShopify] = useState(null);
@@ -26,6 +27,7 @@ export default function AdminSettings() {
           platform_fee_percent: String(data.settings.platform_fee_percent),
           mechitrakar_shipping_fee: String(data.settings.mechitrakar_shipping_fee),
           free_shipping_threshold: String(data.settings.free_shipping_threshold),
+          return_period_days: String(data.settings.return_period_days ?? 7),
         });
       })
       .catch((err) => toast.error(err.message))
@@ -48,12 +50,14 @@ export default function AdminSettings() {
           platform_fee_percent: Number(form.platform_fee_percent),
           mechitrakar_shipping_fee: Number(form.mechitrakar_shipping_fee),
           free_shipping_threshold: Number(form.free_shipping_threshold),
+          return_period_days: Number(form.return_period_days),
         },
       });
       setForm({
         platform_fee_percent: String(data.settings.platform_fee_percent),
         mechitrakar_shipping_fee: String(data.settings.mechitrakar_shipping_fee),
         free_shipping_threshold: String(data.settings.free_shipping_threshold),
+        return_period_days: String(data.settings.return_period_days ?? 7),
       });
       toast.success('Marketplace settings updated. New orders use these values.');
     } catch (err) {
@@ -95,6 +99,7 @@ export default function AdminSettings() {
 
   return (
     <div className="page-fade">
+      <SettingsTabs />
       <div className="page__head">
         <div>
           <h2>Marketplace settings</h2>
@@ -163,6 +168,24 @@ export default function AdminSettings() {
               />
             </Field>
 
+            <Field
+              label="Return period (days)"
+              htmlFor="return_period_days"
+              required
+              tooltip="Days after delivery a customer can return an item. A seller's payout is released after this period + 2 working days."
+            >
+              <input
+                id="return_period_days"
+                className="input"
+                type="number"
+                min="0"
+                max="60"
+                step="1"
+                value={form.return_period_days}
+                onChange={set('return_period_days')}
+              />
+            </Field>
+
             <div className="alert alert--info">
               <Icon name="percent" size={17} />
               <p>
@@ -173,7 +196,10 @@ export default function AdminSettings() {
             </div>
 
             <div className="row-between">
-              <p className="form-note">Seller payout = product value + GST − platform fee.</p>
+              <p className="form-note">
+                Seller payout = product value + GST (only with a GSTIN) − platform fee, released{' '}
+                {form.return_period_days || 0} days + 2 working days after delivery.
+              </p>
               <button type="submit" className="btn btn--primary" disabled={saving}>
                 {saving ? 'Saving…' : 'Save settings'}
               </button>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
+import AdminDashboard from './AdminDashboard.jsx';
 import { api, formatDate, inr, titleCase } from '../api.js';
 import { Badge, EmptyState, Icon, Spinner, StatCard, useToast } from '../components/UI.jsx';
 
@@ -11,7 +12,13 @@ const STEP_CHECKS = [
   { key: 'bank', label: 'Bank details for payouts', fields: ['bank_account_name', 'bank_account_number', 'bank_ifsc'] },
 ];
 
+// Admins get the marketplace analytics page; sellers their own overview.
 export default function Dashboard() {
+  const { isAdmin } = useAuth();
+  return isAdmin ? <AdminDashboard /> : <SellerDashboard />;
+}
+
+function SellerDashboard() {
   const { user, isAdmin, profile, profileComplete } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();

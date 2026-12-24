@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, setToken, getToken } from './api.js';
+import { api, setToken, getToken, getAdminToken, setAdminToken } from './api.js';
 
 const AuthContext = createContext(null);
 
@@ -8,9 +8,12 @@ export function AuthProvider({ children }) {
   const [profile, setProfile] = useState(null);
   const [profileComplete, setProfileComplete] = useState(false);
   const [loading, setLoading] = useState(Boolean(getToken()));
+  // Set when an admin is using this seller's panel ("log in as seller").
+  const [impersonatedBy, setImpersonatedBy] = useState(null);
 
   const applySession = useCallback((data) => {
     setUser(data.user);
+    setImpersonatedBy(data.impersonated_by || null);
     setProfile(data.profile || null);
     setProfileComplete(Boolean(data.profileComplete));
   }, []);
@@ -27,7 +30,11 @@ export function AuthProvider({ children }) {
       })
       .catch(() => {
         if (!cancelled) {
-          setToken(null);
+          // An expired admin-as-seller session falls back to the admin's own login.
+          const adminToken = getAdminToken();
+          setAdminToken(null);
+          setToken(adminToken || null);
+          if (adminToken) window.location.assign('/admin/sellers');
           setUser(null);
         }
       })
@@ -49,7 +56,25 @@ export function AuthProvider({ children }) {
     [applySession],
   );
 
+  /** Admin: open a seller's panel. The admin session is kept for "Back to admin". */
+  const loginAsSeller = useCallback(async (sellerId) => {
+    const data = await api(`/admin/sellers/${sellerId}/login-as`, { method: 'POST' });
+    if (!getAdminToken()) setAdminToken(getToken());
+    setToken(data.token);
+    window.location.assign('/dashboard');
+  }, []);
+
+  /** Leave the seller's panel and return to the admin's own session. */
+  const backToAdmin = useCallback(() => {
+    const adminToken = getAdminToken();
+    setAdminToken(null);
+    setToken(adminToken || null);
+    window.location.assign(adminToken ? '/admin/sellers' : '/login');
+  }, []);
+
   const logout = useCallback(() => {
+    setAdminToken(null);
+    setImpersonatedBy(null);
     setToken(null);
     setUser(null);
     setProfile(null);
@@ -75,12 +100,15 @@ export function AuthProvider({ children }) {
       profileComplete,
       loading,
       isAdmin: user?.role === 'admin',
+      impersonatedBy,
       login,
+      loginAsSeller,
+      backToAdmin,
       logout,
       refresh,
       updateProfileState,
     }),
-    [user, profile, profileComplete, loading, login, logout, refresh, updateProfileState],
+    [user, profile, profileComplete, loading, impersonatedBy, login, loginAsSeller, backToAdmin, logout, refresh, updateProfileState],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

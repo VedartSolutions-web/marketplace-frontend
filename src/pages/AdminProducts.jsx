@@ -54,6 +54,17 @@ const publishLabel = (product) => {
   return state === 'live' ? 'Update on Marketplace' : 'Publish to channel';
 };
 
+/** Full label on wide screens, a short one on phones so the row fits. */
+function BtnLabel({ full, short }) {
+  return (
+    <>
+      <span className="lbl-full">{full}</span>
+      <span className="lbl-short" aria-hidden="true">{short}</span>
+    </>
+  );
+}
+const publishShort = (product) => (shopifyState(product) === 'live' ? 'Update' : 'Publish');
+
 /**
  * Rows of one seller that share a handle (and have options) are the variants of
  * a single product, so they are listed as one product — like in Shopify.
@@ -242,13 +253,13 @@ export default function AdminProducts() {
                       )}
                     </td>
                     <td>
-                      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                      <div className="row row-actions" style={{ gap: 6, flexWrap: 'wrap' }}>
                         <button
                           type="button"
                           className="btn btn--outline btn--sm"
                           onClick={() => setDetail(product)}
                         >
-                          View details
+                          <BtnLabel full="View details" short="View" />
                         </button>
                         <button
                           type="button"
@@ -256,7 +267,7 @@ export default function AdminProducts() {
                           disabled={!configured || publishing === product.id}
                           onClick={() => publish(product)}
                         >
-                          {publishing === product.id ? 'Publishing…' : publishLabel(product)}
+                          {publishing === product.id ? 'Publishing…' : <BtnLabel full={publishLabel(product)} short={publishShort(product)} />}
                         </button>
                         {canReject([product]) ? (
                           <button
@@ -290,7 +301,7 @@ export default function AdminProducts() {
 
       <div className="card">
         <div className="card__body">
-          <div className="form-grid">
+          <div className="form-grid product-filters">
             <Field label="Search" htmlFor="product_search">
               <input
                 id="product_search"
@@ -426,13 +437,13 @@ export default function AdminProducts() {
                           )}
                         </td>
                         <td onClick={(e) => e.stopPropagation()}>
-                          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                          <div className="row row-actions" style={{ gap: 6, flexWrap: 'wrap' }}>
                             <button
                               type="button"
                               className="btn btn--outline btn--sm"
                               onClick={() => setDetail({ ...lead, __variants: group.items })}
                             >
-                              View details
+                              <BtnLabel full="View details" short="View" />
                             </button>
                             <button
                               type="button"
@@ -440,7 +451,7 @@ export default function AdminProducts() {
                               disabled={!configured || publishing === lead.id}
                               onClick={() => publish(lead)}
                             >
-                              {publishing === lead.id ? 'Publishing…' : publishLabel(shared)}
+                              {publishing === lead.id ? 'Publishing…' : <BtnLabel full={publishLabel(shared)} short={publishShort(shared)} />}
                             </button>
                             {canReject(group.items) ? (
                               <button

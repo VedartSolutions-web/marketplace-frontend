@@ -21,6 +21,27 @@ export function setToken(token) {
   }
 }
 
+// While an admin is signed in as a seller, the admin's own session waits here
+// so "Back to admin" can return to it without a new login.
+const ADMIN_TOKEN_KEY = 'mechitrakar.adminToken';
+
+export function getAdminToken() {
+  try {
+    return localStorage.getItem(ADMIN_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAdminToken(token) {
+  try {
+    if (token) localStorage.setItem(ADMIN_TOKEN_KEY, token);
+    else localStorage.removeItem(ADMIN_TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 export class ApiError extends Error {
   constructor(message, code = 'ERROR', status = 0, details = null) {
     super(message);

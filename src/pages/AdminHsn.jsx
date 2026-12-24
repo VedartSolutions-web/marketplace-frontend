@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import SettingsTabs from '../components/SettingsTabs.jsx';
 import { api } from '../api.js';
 import { Badge, EmptyState, Field, Icon, Modal, Spinner, useToast } from '../components/UI.jsx';
 import { rateOptions } from '../lib/gst.js';
@@ -113,6 +114,7 @@ export default function AdminHsn() {
 
   return (
     <div className="page-fade">
+      <SettingsTabs />
       <div className="page__head">
         <div>
           <h2>HSN codes</h2>

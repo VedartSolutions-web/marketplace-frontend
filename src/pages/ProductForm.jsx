@@ -29,9 +29,10 @@ const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 /**
  * Read-only earnings per sale. Mirrors priceOrder() in backend/lib/orders.js:
  * prices exclude GST, GST is added for the buyer, the commission is a % of
- * the selling price, and the seller receives price + GST − commission.
+ * the selling price. A seller with a GSTIN receives price + GST − commission;
+ * without one the marketplace keeps the GST and they receive price − commission.
  */
-function FeeBreakdown({ rows, gstRate, feePercent }) {
+function FeeBreakdown({ rows, gstRate, feePercent, gstToSeller }) {
   const priced = rows.filter((r) => r.price !== '' && r.price !== null && !Number.isNaN(Number(r.price)));
   if (gstRate === null || gstRate === undefined || !priced.length) {
     return (
@@ -45,12 +46,15 @@ function FeeBreakdown({ rows, gstRate, feePercent }) {
     const p = round2(price);
     const gst = round2((p * Number(gstRate)) / 100);
     const fee = round2((p * pct) / 100);
-    return { price: p, gst, buyer: round2(p + gst), fee, receive: round2(p + gst - fee) };
+    return { price: p, gst, buyer: round2(p + gst), fee, receive: round2(p + (gstToSeller ? gst : 0) - fee) };
   };
   const footnote = (
     <p className="tiny muted" style={{ margin: '8px 0 0' }}>
-      What you receive includes the GST, which you pay to the government. Shipping is charged to the buyer only when
-      MeChitrakar fulfils the order.{feePercent === null ? ' The commission rate could not be loaded.' : ''}
+      {gstToSeller
+        ? 'What you receive includes the GST, because you gave your GSTIN. You pay that GST to the government.'
+        : 'You have not added a GSTIN, so MeChitrakar keeps the GST and pays it to the government. Add your GSTIN in your profile to receive the GST in your payout.'}{' '}
+      Shipping is charged to the buyer only when MeChitrakar fulfils the order.
+      {feePercent === null ? ' The commission rate could not be loaded.' : ''}
     </p>
   );
   if (rows.length === 1) {
@@ -60,6 +64,9 @@ function FeeBreakdown({ rows, gstRate, feePercent }) {
         <div className="fee-box__row"><span>Selling price</span><span>{inr(c.price)}</span></div>
         <div className="fee-box__row"><span>GST ({Number(gstRate)}%)</span><span>+ {inr(c.gst)}</span></div>
         <div className="fee-box__row fee-box__row--sub"><span>Buyer pays</span><span>{inr(c.buyer)}</span></div>
+        {!gstToSeller ? (
+          <div className="fee-box__row"><span>GST kept by MeChitrakar (no GSTIN)</span><span>− {inr(c.gst)}</span></div>
+        ) : null}
         <div className="fee-box__row"><span>Platform commission ({pct}% of selling price)</span><span>− {inr(c.fee)}</span></div>
         <div className="fee-box__row fee-box__row--total"><span>You receive</span><span>{inr(c.receive)}</span></div>
         {footnote}
@@ -102,6 +109,19 @@ function FeeBreakdown({ rows, gstRate, feePercent }) {
     </div>
   );
 }
+
+const DIMENSION_FIELDS = [
+  ['length_cm', 'Length'],
+  ['width_cm', 'Width'],
+  ['height_cm', 'Height'],
+];
+const validDimension = (v) => v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0.1 && Number(v) <= 1000;
+const fmtNum = (n) => String(Math.round(Number(n) * 10) / 10);
+const fmtKg = (grams) => String(Math.round(Number(grams)) / 1000);
+const presetLabel = (p) =>
+  `${p.name} — ${fmtNum(p.length_cm)} × ${fmtNum(p.width_cm)} × ${fmtNum(p.height_cm)} cm${
+    p.weight_grams ? `, ${p.weight_grams >= 1000 ? `${fmtKg(p.weight_grams)} kg` : `${p.weight_grams} g`}` : ''
+  }`;
 
 const metaId = (m) => `${m.namespace}.${m.key}`.toLowerCase();
 // Rich text is stored as JSON; the form edits it as plain lines of text.
@@ -255,6 +275,10 @@ const EMPTY = {
   gst_rate: '',
   stock: '',
   weight_grams: '',
+  // Packed parcel size in cm (shared by all variants)
+  length_cm: '',
+  width_cm: '',
+  height_cm: '',
   status: 'active',
   metafields: [],
 };
@@ -265,10 +289,20 @@ export default function ProductForm() {
   const navigate = useNavigate();
   const toast = useToast();
   const { profile } = useAuth();
+  // Brand / vendor is always the seller's business name (set by the server too).
+  const vendorName = profile?.shopify_collection?.vendor || profile?.business_name || '';
 
   const [form, setForm] = useState(EMPTY);
   const [categories, setCategories] = useState([]);
   const [feePercent, setFeePercent] = useState(null);
+  // Package details: saved dimensions and the weight unit shown to the seller.
+  const [presets, setPresets] = useState([]);
+  const [presetId, setPresetId] = useState('');
+  const [weightUnit, setWeightUnit] = useState('g');
+  const [weightText, setWeightText] = useState(null); // what the seller typed, in weightUnit
+  const [savePreset, setSavePreset] = useState(null); // { name, busy, error }
+  const [managePresets, setManagePresets] = useState(false);
+  const [gstToSeller, setGstToSeller] = useState(true);
   const [rejection, setRejection] = useState('');
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -314,6 +348,7 @@ export default function ProductForm() {
         if (cancelled) return;
         setCategories(catData.categories);
         setFeePercent(feeData ? Number(feeData.platform_fee_percent) : null);
+        setGstToSeller(feeData ? feeData.gst_registered !== false : true);
         const rejected = [productData?.product, ...(productData?.variants || [])].find((r) => r?.rejection_reason);
         setRejection(rejected?.rejection_reason || '');
         // HSN list (platform list + the seller's own). A product saved with an
@@ -394,6 +429,112 @@ export default function ProductForm() {
     const value = e.target ? e.target.value : e;
     setForm((f) => ({ ...f, [key]: value }));
     setErrors((prev) => ({ ...prev, [key]: undefined }));
+  };
+
+  // --- Package details ---------------------------------------------------
+  const loadPresets = () =>
+    api('/seller/products/package-presets')
+      .then((data) => setPresets(data.presets || []))
+      .catch(() => setPresets([]));
+
+  useEffect(() => {
+    loadPresets();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const setDimension = (key) => (e) => {
+    const value = e.target.value;
+    setForm((f) => ({ ...f, [key]: value }));
+    setPresetId('');
+    setErrors((prev) => ({ ...prev, package: undefined }));
+  };
+
+  // Weight is stored in grams; the seller can type it in g or kg.
+  const weightDisplay =
+    weightText ??
+    (form.weight_grams === '' || form.weight_grams === null || form.weight_grams === undefined
+      ? ''
+      : weightUnit === 'kg'
+        ? String(Number(form.weight_grams) / 1000)
+        : String(form.weight_grams));
+
+  const onWeightChange = (e) => {
+    const text = e.target.value;
+    setWeightText(text);
+    const n = Number(text);
+    const grams = text === '' || !Number.isFinite(n) || n <= 0 ? '' : String(Math.round(n * (weightUnit === 'kg' ? 1000 : 1)));
+    setForm((f) => ({ ...f, weight_grams: grams === '0' ? '' : grams }));
+    setPresetId('');
+    setErrors((prev) => ({ ...prev, weight_grams: undefined }));
+  };
+
+  const volumetricKg = DIMENSION_FIELDS.every(([key]) => validDimension(form[key]))
+    ? fmtNum((Number(form.length_cm) * Number(form.width_cm) * Number(form.height_cm)) / 5000)
+    : null;
+
+  const pickPreset = (value) => {
+    setPresetId(value);
+    const preset = presets.find((p) => String(p.id) === String(value));
+    if (!preset) return;
+    setForm((f) => ({
+      ...f,
+      length_cm: fmtNum(preset.length_cm),
+      width_cm: fmtNum(preset.width_cm),
+      height_cm: fmtNum(preset.height_cm),
+      ...(preset.weight_grams && !hasVariants ? { weight_grams: String(preset.weight_grams) } : {}),
+    }));
+    if (preset.weight_grams && hasVariants) {
+      setVariants((list) => list.map((v) => ({ ...v, weight_grams: String(preset.weight_grams) })));
+    }
+    setWeightText(null);
+    setErrors((prev) => ({ ...prev, package: undefined, weight_grams: undefined }));
+  };
+
+  const openSavePreset = () => {
+    if (!DIMENSION_FIELDS.every(([key]) => validDimension(form[key]))) {
+      setErrors((prev) => ({ ...prev, package: 'Enter the length, width and height first, then save them.' }));
+      return;
+    }
+    setSavePreset({
+      name: `Box ${fmtNum(form.length_cm)}×${fmtNum(form.width_cm)}×${fmtNum(form.height_cm)}`,
+      busy: false,
+      error: '',
+    });
+  };
+
+  const submitSavePreset = async () => {
+    const name = savePreset.name.trim();
+    if (name.length < 2) return setSavePreset((p) => ({ ...p, error: 'Give these dimensions a name.' }));
+    setSavePreset((p) => ({ ...p, busy: true, error: '' }));
+    try {
+      const data = await api('/seller/products/package-presets', {
+        method: 'POST',
+        body: {
+          name,
+          length_cm: Number(form.length_cm),
+          width_cm: Number(form.width_cm),
+          height_cm: Number(form.height_cm),
+          weight_grams: !hasVariants && form.weight_grams ? Number(form.weight_grams) : null,
+        },
+      });
+      await loadPresets();
+      setPresetId(String(data.preset.id));
+      setSavePreset(null);
+      toast.success(data.updated ? `“${name}” updated.` : `“${name}” saved. Pick it next time from Saved dimensions.`);
+    } catch (err) {
+      setSavePreset((p) => ({ ...p, busy: false, error: err.message }));
+    }
+  };
+
+  const deletePreset = async (preset) => {
+    if (!window.confirm(`Delete “${preset.name}”? Products that used it keep their sizes.`)) return;
+    try {
+      await api(`/seller/products/package-presets/${preset.id}`, { method: 'DELETE' });
+      if (String(presetId) === String(preset.id)) setPresetId('');
+      await loadPresets();
+    } catch (err) {
+      toast.error(err.message);
+    }
   };
 
   const selectedHsn = hsnList.find((h) => String(h.id) === String(form.hsn_id)) || null;
@@ -749,8 +890,11 @@ export default function ProductForm() {
         next.stock = 'Enter the available stock as a whole number.';
       }
       if (form.weight_grams === '' || !Number.isInteger(Number(form.weight_grams)) || Number(form.weight_grams) <= 0) {
-        next.weight_grams = 'Enter the packed weight in grams (a whole number above 0).';
+        next.weight_grams = 'Enter the packed weight (above 0).';
       }
+    }
+    if (stepKey === 'stock' && !DIMENSION_FIELDS.every(([key]) => validDimension(form[key]))) {
+      next.package = 'Enter the packed length, width and height in cm (each between 0.1 and 1000).';
     }
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -1016,9 +1160,9 @@ export default function ProductForm() {
                   <Field
                     label="Brand / vendor"
                     htmlFor="vendor"
-                    tooltip="The manufacturer or brand. Buyers filter by brand on the storefront."
+                    tooltip="Your business name is used as the brand. Every product you add shows up on your store page on mechitrakar.com."
                   >
-                    <input id="vendor" className="input" value={form.vendor} onChange={set('vendor')} placeholder="e.g. Kalakruti Handicrafts" />
+                    <input id="vendor" className="input" value={vendorName} readOnly aria-readonly="true" placeholder="Your business name" />
                   </Field>
 
                   <Field
@@ -1505,6 +1649,7 @@ export default function ProductForm() {
                       }
                       gstRate={selectedHsn ? selectedHsn.gst_rate : null}
                       feePercent={feePercent}
+                      gstToSeller={gstToSeller}
                     />
                   </div>
                 </div>
@@ -1525,24 +1670,6 @@ export default function ProductForm() {
                     <input id="stock" className="input" type="number" min="0" step="1" value={form.stock} onChange={set('stock')} placeholder="e.g. 25" />
                   </Field>
 
-                  <Field
-                    label="Weight (grams)"
-                    htmlFor="weight_grams"
-                    required
-                    error={errors.weight_grams}
-                    tooltip="Packed weight per unit. Couriers use it to calculate shipping, so an accurate value avoids charge corrections."
-                  >
-                    <input
-                      id="weight_grams"
-                      className="input"
-                      type="number"
-                      min="1"
-                      step="1"
-                      value={form.weight_grams}
-                      onChange={set('weight_grams')}
-                      placeholder="e.g. 350"
-                    />
-                  </Field>
 
                     </>
                   )}
@@ -1572,6 +1699,97 @@ export default function ProductForm() {
                 </div>
               ) : null}
 
+              {current === 'stock' ? (
+                <div className="form-section package">
+                  <h3 className="form-section__title">
+                    Package details <span className="req">*</span>
+                  </h3>
+                  <p className="small muted package__intro">
+                    Size and weight of one packed parcel. Couriers charge for the higher of the actual weight and the
+                    volumetric weight (length × width × height ÷ 5000).
+                  </p>
+
+                  <div className="package__presets">
+                    <label className="float-field package__select">
+                      <span className="float-field__label">Saved dimensions</span>
+                      <Icon name="package" size={16} className="float-field__icon" />
+                      <select className="input" value={presetId} onChange={(e) => pickPreset(e.target.value)} aria-label="Saved dimensions">
+                        <option value="">Custom dimensions</option>
+                        {presets.map((p) => (
+                          <option key={p.id} value={p.id}>{presetLabel(p)}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <button type="button" className="link-btn package__link" onClick={() => setManagePresets(true)}>
+                      <Icon name="settings" size={15} /> Manage dimensions
+                    </button>
+                  </div>
+
+                  <button type="button" className="link-btn package__link package__save" onClick={openSavePreset}>
+                    <Icon name="bookmark" size={15} /> <u>Save these dimensions</u>
+                  </button>
+
+                  <div className={`package__grid ${hasVariants ? 'package__grid--dims' : ''}`}>
+                    {DIMENSION_FIELDS.map(([key, label]) => (
+                      <label key={key} className={`float-field ${errors.package && !validDimension(form[key]) ? 'float-field--error' : ''}`}>
+                        <span className="float-field__label">{label}</span>
+                        <input
+                          id={key}
+                          className="input"
+                          type="number"
+                          min="0.1"
+                          step="0.1"
+                          inputMode="decimal"
+                          value={form[key]}
+                          onChange={setDimension(key)}
+                          placeholder="0"
+                        />
+                        <span className="float-field__suffix">cm</span>
+                      </label>
+                    ))}
+                    {hasVariants ? null : (
+                      <>
+                        <label className={`float-field ${errors.weight_grams ? 'float-field--error' : ''}`}>
+                          <span className="float-field__label">Weight</span>
+                          <input
+                            id="weight_grams"
+                            className="input"
+                            type="number"
+                            min="0"
+                            step={weightUnit === 'kg' ? '0.001' : '1'}
+                            inputMode="decimal"
+                            value={weightDisplay}
+                            onChange={onWeightChange}
+                            placeholder="0"
+                          />
+                        </label>
+                        <label className="float-field package__unit">
+                          <span className="float-field__label">Unit</span>
+                          <select className="input" value={weightUnit} onChange={(e) => { setWeightUnit(e.target.value); setWeightText(null); }} aria-label="Weight unit">
+                            <option value="g">g</option>
+                            <option value="kg">kg</option>
+                          </select>
+                        </label>
+                      </>
+                    )}
+                  </div>
+                  {errors.package ? <p className="field__error">{errors.package}</p> : null}
+                  {errors.weight_grams && !hasVariants ? <p className="field__error">{errors.weight_grams}</p> : null}
+                  {volumetricKg ? (
+                    <p className="tiny muted package__vol">
+                      Volumetric weight: <strong>{volumetricKg} kg</strong>
+                      {!hasVariants && form.weight_grams ? ` · actual weight ${fmtKg(form.weight_grams)} kg` : ''}
+                    </p>
+                  ) : null}
+                  {hasVariants ? (
+                    <p className="tiny muted package__vol">
+                      Weight is set for each variant in the table above. Picking saved dimensions that include a weight
+                      fills it into every variant.
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+
               {current === 'review' ? (
                 <div className="stack">
                   <div className="review-block">
@@ -1583,7 +1801,7 @@ export default function ProductForm() {
                       <div><span>Title</span><strong>{form.title || '—'}</strong></div>
                       <div><span>Category</span><strong>{selectedCategory?.name || '—'}</strong></div>
                       <div><span>Product type</span><strong>{form.product_type || '—'}</strong></div>
-                      <div><span>Brand</span><strong>{form.vendor || '—'}</strong></div>
+                      <div><span>Brand</span><strong>{vendorName || '—'}</strong></div>
                       <div><span>Tags</span><strong>{form.tags || '—'}</strong></div>
                       <div>
                         <span>Images</span>
@@ -1625,6 +1843,14 @@ export default function ProductForm() {
                       {hasVariants ? null : (
                         <div><span>Weight</span><strong>{form.weight_grams ? `${form.weight_grams} g` : '—'}</strong></div>
                       )}
+                      <div>
+                        <span>Package</span>
+                        <strong>
+                          {DIMENSION_FIELDS.every(([key]) => form[key])
+                            ? `${fmtNum(form.length_cm)} × ${fmtNum(form.width_cm)} × ${fmtNum(form.height_cm)} cm`
+                            : '—'}
+                        </strong>
+                      </div>
                       <div><span>Status</span><strong>{form.status}</strong></div>
                       <div><span>Fulfilment</span><strong>{profile?.shipping_mode === 'mechitrakar' ? 'MeChitrakar' : 'Seller'}</strong></div>
                     </div>
@@ -1696,7 +1922,7 @@ export default function ProductForm() {
           </div>
 
           <ProductPreview
-            form={form}
+            form={{ ...form, vendor: vendorName }}
             hasVariants={hasVariants}
             options={options}
             variants={variants}
@@ -1706,6 +1932,95 @@ export default function ProductForm() {
           />
         </div>
       </div>
+
+      <Modal
+        open={Boolean(savePreset)}
+        onClose={() => !savePreset?.busy && setSavePreset(null)}
+        title="Save these dimensions"
+        subtitle={
+          savePreset
+            ? `${fmtNum(form.length_cm)} × ${fmtNum(form.width_cm)} × ${fmtNum(form.height_cm)} cm${
+                !hasVariants && form.weight_grams ? ` · ${form.weight_grams} g` : ''
+              }`
+            : ''
+        }
+        size="sm"
+        footer={
+          <>
+            <button type="button" className="btn btn--ghost" onClick={() => setSavePreset(null)} disabled={savePreset?.busy}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn--primary" onClick={submitSavePreset} disabled={savePreset?.busy}>
+              {savePreset?.busy ? 'Saving…' : 'Save'}
+            </button>
+          </>
+        }
+      >
+        {savePreset ? (
+          <div className="stack">
+            <Field label="Name" htmlFor="preset_name" required hint="Saving with a name you already use updates that set." error={savePreset.error}>
+              <input
+                id="preset_name"
+                className="input"
+                maxLength={60}
+                value={savePreset.name}
+                onChange={(e) => setSavePreset((p) => ({ ...p, name: e.target.value, error: '' }))}
+                onKeyDown={(e) => e.key === 'Enter' && submitSavePreset()}
+                placeholder="e.g. Small diya box"
+                autoFocus
+              />
+            </Field>
+          </div>
+        ) : null}
+      </Modal>
+
+      <Modal
+        open={managePresets}
+        onClose={() => setManagePresets(false)}
+        title="Saved dimensions"
+        subtitle="Package sizes you can pick in any product."
+        size="sm"
+        footer={
+          <button type="button" className="btn btn--ghost" onClick={() => setManagePresets(false)}>
+            Close
+          </button>
+        }
+      >
+        {presets.length ? (
+          <ul className="preset-list">
+            {presets.map((p) => (
+              <li key={p.id}>
+                <div>
+                  <strong>{p.name}</strong>
+                  <div className="tiny muted">
+                    {fmtNum(p.length_cm)} × {fmtNum(p.width_cm)} × {fmtNum(p.height_cm)} cm
+                    {p.weight_grams ? ` · ${p.weight_grams} g` : ''}
+                  </div>
+                </div>
+                <div className="preset-list__actions">
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--sm"
+                    onClick={() => {
+                      pickPreset(String(p.id));
+                      setManagePresets(false);
+                    }}
+                  >
+                    Use
+                  </button>
+                  <button type="button" className="icon-btn icon-btn--danger" title="Delete" aria-label={`Delete ${p.name}`} onClick={() => deletePreset(p)}>
+                    <Icon name="trash" size={16} />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="small muted">
+            Nothing saved yet. Enter a length, width and height, then press “Save these dimensions”.
+          </p>
+        )}
+      </Modal>
 
       <Modal
         open={categoryModal}

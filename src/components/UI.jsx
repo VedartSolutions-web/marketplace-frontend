@@ -107,7 +107,92 @@ const PATHS = {
       <path d="M10 5V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-1" />
     </>
   ),
+  login: (
+    <>
+      <path d="M10 12h10m0 0-4-4m4 4-4 4" />
+      <path d="M14 5V4a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1" />
+    </>
+  ),
+  eye: (
+    <>
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  back: <path d="M19 12H5m0 0 6-6m-6 6 6 6" />,
+  bookmark: <path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1Z" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
   chevronDown: <path d="m6 9 6 6 6-6" />,
+  chevronLeft: <path d="m15 6-6 6 6 6" />,
+  chevronsLeft: <path d="m11 6-6 6 6 6M18 6l-6 6 6 6" />,
+  chevronsRight: <path d="m13 6 6 6-6 6M6 6l6 6-6 6" />,
+  users: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6" />
+      <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.4c1.8.8 3 2.7 3 5.6" />
+    </>
+  ),
+  barChart: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  trendUp: <path d="m3 17 6-6 4 4 8-8M15 7h6v6" />,
+  returnBox: (
+    <>
+      <path d="M9 14 4 9l5-5" />
+      <path d="M4 9h11a5 5 0 0 1 0 10h-3" />
+    </>
+  ),
+  moneyBag: (
+    <>
+      <path d="M9 3h6l-1.5 3h-3L9 3Z" />
+      <path d="M10.5 6C6 8 4 12 4 15.5 4 19 6.7 21 12 21s8-2 8-5.5C20 12 18 8 13.5 6" />
+      <path d="M12 10v7M10 15.3c.4.6 1.2.9 2 .9 1.1 0 2-.6 2-1.4s-.9-1.2-2-1.5-2-.7-2-1.5.9-1.4 2-1.4c.8 0 1.6.3 2 .9" />
+    </>
+  ),
+  pie: (
+    <>
+      <path d="M21 12A9 9 0 1 1 12 3v9h9Z" />
+      <path d="M15 3.5A9 9 0 0 1 20.5 9H15V3.5Z" />
+    </>
+  ),
+  cash: (
+    <>
+      <rect x="2" y="6" width="20" height="12" rx="2" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M6 10v4M18 10v4" />
+    </>
+  ),
+  image: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <circle cx="9" cy="10" r="1.8" />
+      <path d="m21 16-5-5-8 8" />
+    </>
+  ),
+    external: (
+    <>
+      <path d="M14 4h6v6" />
+      <path d="M20 4 10 14" />
+      <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+    </>
+  ),
+    globe: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
+    </>
+  ),
+  refresh: <path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4" />,
   chevronRight: <path d="m9 18 6-6-6-6" />,
   edit: (
     <>

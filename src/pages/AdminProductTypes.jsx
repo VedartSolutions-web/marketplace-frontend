@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import SettingsTabs from '../components/SettingsTabs.jsx';
 import { api } from '../api.js';
 import { Badge, EmptyState, Field, Icon, Modal, Spinner, useToast } from '../components/UI.jsx';
 import { CURRENT_GST_RATES, isOldRate, rateLabel, rateOptions } from '../lib/gst.js';
@@ -172,6 +173,7 @@ export default function AdminProductTypes() {
 
   return (
     <div className="page-fade">
+      <SettingsTabs />
       <div className="page__head">
         <div>
           <h2>Product types</h2>

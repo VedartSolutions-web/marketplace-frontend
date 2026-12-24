@@ -1,12 +1,38 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, formatDate, inr, openDocument } from '../api.js';
-import { Badge, EmptyState, Icon, Modal, Spinner, useToast } from '../components/UI.jsx';
+import { useAuth } from '../auth.jsx';
+import { EmptyState, Icon, Modal, Spinner, useToast } from '../components/UI.jsx';
+
+const AVATAR_COLORS = ['#3f5f73', '#0f5a4f', '#2e8de8', '#8a4fd1', '#d9622b', '#b8346a', '#2f7d32', '#7a5b14'];
+const avatarColor = (name = '') =>
+  AVATAR_COLORS[[...String(name)].reduce((sum, c) => sum + c.charCodeAt(0), 0) % AVATAR_COLORS.length];
+
+function CollectionStatus({ c }) {
+  if (c?.id && c.error) {
+    return <div className="seller-collection seller-collection--error" title={c.error}>Collection: needs attention</div>;
+  }
+  if (c?.id) {
+    return (
+      <div className="seller-collection muted">
+        <Icon name="globe" size={12} />
+        {c.url ? <a href={c.url} target="_blank" rel="noreferrer">/collections/{c.handle}</a> : c.handle}
+      </div>
+    );
+  }
+  if (c?.error) {
+    return <div className="seller-collection seller-collection--error" title={c.error}>Collection not made: {c.error}</div>;
+  }
+  return <div className="seller-collection muted">No collection yet</div>;
+}
 
 export default function AdminSellers() {
   const toast = useToast();
   const [sellers, setSellers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState('approved');
+  const [viewing, setViewing] = useState(null);
+  const [opening, setOpening] = useState(null);
+  const { loginAsSeller } = useAuth();
   const [search, setSearch] = useState('');
   const [removing, setRemoving] = useState(null); // seller row being removed
   const [confirmText, setConfirmText] = useState('');
@@ -57,44 +83,111 @@ export default function AdminSellers() {
     }
   };
 
+  const [syncing, setSyncing] = useState(null); // seller id, or 'all'
+
+  const syncCollection = async (seller) => {
+    setSyncing(seller.id);
+    try {
+      const data = await api(`/admin/sellers/${seller.id}/shopify-collection`, { method: 'POST' });
+      toast.success(
+        data.created
+          ? `Collection “${data.collection.title}” created on mechitrakar.com.`
+          : `Collection “${data.collection.title}” updated.`,
+      );
+      setSellers((list) => list.map((x) => (x.id === seller.id ? { ...x, shopify_collection: data.shopify_collection } : x)));
+    } catch (err) {
+      toast.error(err.message);
+      await load();
+    } finally {
+      setSyncing(null);
+    }
+  };
+
+  const syncMissing = async () => {
+    setSyncing('all');
+    try {
+      const data = await api('/admin/sellers/shopify-collections', { method: 'POST', body: { only_missing: true } });
+      if (data.failed) toast.error(`${data.done} collections made, ${data.failed} failed. See the seller rows for the reason.`);
+      else toast.success(data.done ? `${data.done} seller collections made.` : 'Every approved seller already has a collection.');
+      await load();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSyncing(null);
+    }
+  };
+
+  const missingCollections = sellers.filter((s) => s.profile_status === 'complete' && !s.shopify_collection?.id).length;
+
+  const counts = useMemo(
+    () => ({
+      approved: sellers.filter((s) => s.profile_status === 'complete').length,
+      pending: sellers.filter((s) => s.profile_status !== 'complete' && s.profile_status !== 'removed').length,
+      removed: sellers.filter((s) => s.profile_status === 'removed').length,
+    }),
+    [sellers],
+  );
+
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return sellers.filter((s) => {
-      if (filter !== 'all' && s.profile_status !== filter) return false;
+      const tab = s.profile_status === 'complete' ? 'approved' : s.profile_status === 'removed' ? 'removed' : 'pending';
+      if (tab !== filter) return false;
       if (!term) return true;
-      return [s.name, s.email, s.business_name, s.gstin].filter(Boolean).some((v) => v.toLowerCase().includes(term));
+      return [s.name, s.email, s.business_name, s.gstin, s.seller_phone, s.business_city]
+        .filter(Boolean)
+        .some((v) => v.toLowerCase().includes(term));
     });
   }, [sellers, filter, search]);
 
-  const complete = sellers.filter((s) => s.profile_status === 'complete').length;
-  const removedCount = sellers.filter((s) => s.profile_status === 'removed').length;
-  const activeCount = sellers.length - removedCount;
+  const loginAs = async (seller) => {
+    setOpening(seller.id);
+    try {
+      await loginAsSeller(seller.id);
+    } catch (err) {
+      toast.error(err.message);
+      setOpening(null);
+    }
+  };
+
+  const TABS = [
+    { key: 'approved', label: 'Approved' },
+    { key: 'pending', label: 'Pending' },
+    ...(counts.removed ? [{ key: 'removed', label: 'Removed' }] : []),
+  ];
 
   return (
     <div className="page-fade">
       <div className="page__head">
         <div>
-          <h2>Sellers</h2>
+          <h2>Manage sellers</h2>
           <p>
-            {activeCount} sellers · {complete} with a complete profile
-            {removedCount ? ` · ${removedCount} removed` : ''}
+            {counts.approved + counts.pending} sellers · {counts.approved} approved · {counts.pending} still onboarding
           </p>
         </div>
+        {missingCollections ? (
+          <div className="page__actions">
+            <button type="button" className="btn btn--secondary" disabled={syncing === 'all'} onClick={syncMissing}>
+              <Icon name="refresh" size={16} />
+              {syncing === 'all' ? 'Creating collections…' : `Create ${missingCollections} missing collection${missingCollections === 1 ? '' : 's'}`}
+            </button>
+          </div>
+        ) : null}
       </div>
 
-      <div className="grid-stats">
-        <div className="stat stat--info">
-          <div className="stat__top"><span className="stat__label">Total sellers</span><span className="stat__icon"><Icon name="store" size={18} /></span></div>
-          <div className="stat__value">{activeCount}</div>
-        </div>
-        <div className="stat stat--ok">
-          <div className="stat__top"><span className="stat__label">Profiles complete</span><span className="stat__icon"><Icon name="checkCircle" size={18} /></span></div>
-          <div className="stat__value">{complete}</div>
-        </div>
-        <div className="stat stat--warn">
-          <div className="stat__top"><span className="stat__label">Pending onboarding</span><span className="stat__icon"><Icon name="alert" size={18} /></span></div>
-          <div className="stat__value">{activeCount - complete}</div>
-        </div>
+      <div className="tabs" role="tablist" aria-label="Seller status">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={filter === t.key}
+            className={`tabs__tab ${filter === t.key ? 'tabs__tab--active' : ''}`}
+            onClick={() => setFilter(t.key)}
+          >
+            {t.label} <span className="tabs__count">({counts[t.key]})</span>
+          </button>
+        ))}
       </div>
 
       <div className="toolbar">
@@ -102,18 +195,11 @@ export default function AdminSellers() {
           <Icon name="search" size={17} />
           <input
             className="input"
-            placeholder="Search seller, business or GSTIN"
+            placeholder="Search by seller, business, phone or GSTIN"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             aria-label="Search sellers"
           />
-        </div>
-        <div className="filters">
-          {['all', 'complete', 'pending', ...(removedCount ? ['removed'] : [])].map((f) => (
-            <button key={f} type="button" className={`chip ${filter === f ? 'chip--active' : ''}`} onClick={() => setFilter(f)}>
-              {{ all: 'All', complete: 'Complete', pending: 'Pending', removed: 'Removed' }[f]}
-            </button>
-          ))}
         </div>
       </div>
 
@@ -121,98 +207,193 @@ export default function AdminSellers() {
         {loading ? (
           <Spinner label="Loading sellers…" />
         ) : filtered.length === 0 ? (
-          <EmptyState icon="store" title="No sellers found" text="Adjust the search or filter to see more sellers." />
+          <EmptyState icon="store" title="No sellers here" text="Try another tab or search." />
         ) : (
           <div className="table-wrap">
-            <table className="table">
+            <table className="table sellers-table">
               <thead>
                 <tr>
                   <th>Seller</th>
-                  <th>Business</th>
-                  <th>Profile</th>
-                  <th>Shipping</th>
+                  <th>Type</th>
+                  <th>Contact</th>
+                  <th>Last active</th>
                   <th className="table__num">Products</th>
-                  <th className="table__num">Orders</th>
-                  <th className="table__num">Net earnings</th>
-                  <th>Joined</th>
-                  <th />
+                  <th className="table__num">Sales<div className="th-sub">30 days · all time</div></th>
+                  <th className="table__num">Seller earning<div className="th-sub">30 days · all time</div></th>
+                  <th className="table__num">Pending to pay</th>
+                  <th className="table__center">Action</th>
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((s) => (
-                  <tr key={s.id} style={s.profile_status === 'removed' ? { opacity: 0.6 } : undefined}>
-                    <td>
-                      <strong>{s.name}</strong>
-                      <div className="tiny muted">{s.email}</div>
-                      <div className="tiny muted">{s.seller_phone || '—'}</div>
-                    </td>
-                    <td>
-                      {s.business_name || <span className="muted">Not provided</span>}
-                      <div className="tiny muted mono">PAN {s.pan || 'pending'}</div>
-                      <div className="tiny muted mono">{s.gstin ? `GSTIN ${s.gstin}` : 'No GSTIN'}</div>
-                      <div className="tiny" style={{ display: 'flex', gap: 10, marginTop: 2 }}>
-                        {s.has_pan_document ? (
-                          <button type="button" className="link-btn" onClick={() => openDocument(`/admin/sellers/${s.id}/documents/pan`).catch((e) => toast.error(e.message))}>
-                            PAN card
-                          </button>
+                {filtered.map((s) => {
+                  const removed = s.profile_status === 'removed';
+                  return (
+                    <tr key={s.id} className={removed ? 'row--muted' : undefined}>
+                      <td>
+                        <div className="seller-cell">
+                          <span className="seller-avatar" style={{ background: avatarColor(s.name) }} aria-hidden="true">
+                            {(s.business_name || s.name || '?').trim()[0].toUpperCase()}
+                          </span>
+                          <div>
+                            <strong>{s.business_name || s.name}</strong>
+                            {s.business_name ? <div className="tiny muted">{s.name}</div> : null}
+                            <div className="tiny muted">Joined {formatDate(s.created_at)}</div>
+                            {s.profile_status === 'complete' ? <CollectionStatus c={s.shopify_collection} /> : null}
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <span className={`type-pill ${s.shipping_mode === 'mechitrakar' ? 'type-pill--mc' : ''}`}>
+                          {s.shipping_mode === 'mechitrakar' ? 'MeChitrakar ships' : 'Self-ship'}
+                        </span>
+                        <div className="tiny muted" style={{ marginTop: 4 }}>{s.gstin ? 'GST registered' : 'No GSTIN'}</div>
+                      </td>
+                      <td>
+                        <a className="link-btn" href={`mailto:${s.email}`}>{s.email}</a>
+                        {s.seller_phone ? <div className="tiny muted">{s.seller_phone}</div> : null}
+                        <div className="tiny muted">{[s.business_city, s.business_state].filter(Boolean).join(', ') || '—'}</div>
+                      </td>
+                      <td className="small nowrap">
+                        {s.last_active_at ? (
+                          <>
+                            {formatDate(s.last_active_at)}
+                            <div className="tiny muted">
+                              {new Date(s.last_active_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}
+                            </div>
+                          </>
                         ) : (
-                          <span className="muted">PAN card missing</span>
+                          <span className="muted">—</span>
                         )}
-                        {s.gstin ? (
-                          s.has_gst_document ? (
-                            <button type="button" className="link-btn" onClick={() => openDocument(`/admin/sellers/${s.id}/documents/gst`).catch((e) => toast.error(e.message))}>
-                              GST certificate
+                      </td>
+                      <td className="table__num">{s.products}</td>
+                      <td className="table__num">
+                        {inr(s.sales_30d)}
+                        <div className="tiny accent-text">{inr(s.sales_all)} all time</div>
+                      </td>
+                      <td className="table__num">
+                        {inr(s.earnings_30d)}
+                        <div className="tiny accent-text">{inr(s.net_earnings)} all time</div>
+                      </td>
+                      <td className="table__num">{inr(s.pending_payout)}</td>
+                      <td>
+                        <div className="seller-actions">
+                          <span className={`status-pill status-pill--${removed ? 'removed' : s.profile_status === 'complete' ? 'active' : 'pending'}`}>
+                            {removed ? 'Removed' : s.profile_status === 'complete' ? 'Active' : 'Onboarding'}
+                          </span>
+                          <div className="seller-actions__icons">
+                            {!removed ? (
+                              <button
+                                type="button"
+                                className="icon-btn icon-btn--accent"
+                                title="Log in as this seller"
+                                aria-label={`Log in as ${s.name}`}
+                                disabled={opening === s.id}
+                                onClick={() => loginAs(s)}
+                              >
+                                <Icon name="login" size={17} />
+                              </button>
+                            ) : null}
+                            {s.profile_status === 'complete' ? (
+                              <button
+                                type="button"
+                                className="icon-btn icon-btn--accent"
+                                title={s.shopify_collection?.id ? 'Refresh Shopify collection (logo, banner, description)' : 'Create Shopify collection'}
+                                aria-label={`${s.shopify_collection?.id ? 'Refresh' : 'Create'} collection for ${s.name}`}
+                                disabled={syncing === s.id || syncing === 'all'}
+                                onClick={() => syncCollection(s)}
+                              >
+                                <Icon name="refresh" size={17} />
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              className="icon-btn icon-btn--accent"
+                              title="View details and documents"
+                              aria-label={`View ${s.name}`}
+                              onClick={() => setViewing(s)}
+                            >
+                              <Icon name="eye" size={17} />
                             </button>
-                          ) : (
-                            <span className="muted">GST certificate missing</span>
-                          )
-                        ) : null}
-                      </div>
-                      <div className="tiny muted">{[s.business_city, s.business_state].filter(Boolean).join(', ') || '—'}</div>
-                    </td>
-                    <td>
-                      {s.profile_status === 'removed' ? (
-                        <Badge status="cancelled">Removed</Badge>
-                      ) : (
-                        <Badge status={s.profile_status === 'complete' ? 'complete' : 'pending'} />
-                      )}
-                      {s.packing_kit_requested ? <div className="tiny muted">Kit requested</div> : null}
-                    </td>
-                    <td className="small">
-                      {s.profile_status === 'complete'
-                        ? s.shipping_mode === 'mechitrakar'
-                          ? 'MeChitrakar'
-                          : 'Seller'
-                        : '—'}
-                    </td>
-                    <td className="table__num">{s.products}</td>
-                    <td className="table__num">{s.orders}</td>
-                    <td className="table__num">{inr(s.net_earnings)}</td>
-                    <td className="muted small">{formatDate(s.created_at)}</td>
-                    <td>
-                      {s.profile_status === 'removed' ? (
-                        <button type="button" className="btn btn--ghost btn--sm" onClick={() => restoreSeller(s)}>
-                          Restore
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          title="Remove seller"
-                          aria-label={`Remove ${s.name}`}
-                          onClick={() => openRemove(s)}
-                        >
-                          <Icon name="trash" size={17} />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                            {removed ? (
+                              <button type="button" className="btn btn--ghost btn--sm" onClick={() => restoreSeller(s)}>
+                                Restore
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="icon-btn icon-btn--danger"
+                                title="Remove seller"
+                                aria-label={`Remove ${s.name}`}
+                                onClick={() => openRemove(s)}
+                              >
+                                <Icon name="trash" size={17} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
+
+      <Modal
+        open={Boolean(viewing)}
+        onClose={() => setViewing(null)}
+        title={viewing ? viewing.business_name || viewing.name : ''}
+        subtitle={viewing ? `${viewing.name} · ${viewing.email}` : ''}
+        footer={
+          <>
+            <button type="button" className="btn btn--ghost" onClick={() => setViewing(null)}>
+              Close
+            </button>
+            {viewing && viewing.profile_status !== 'removed' ? (
+              <button type="button" className="btn btn--primary" onClick={() => loginAs(viewing)}>
+                <Icon name="login" size={16} /> Log in as seller
+              </button>
+            ) : null}
+          </>
+        }
+      >
+        {viewing ? (
+          <div className="detail-grid">
+            <div><div className="tiny muted">Business type</div>{viewing.business_type || '—'}</div>
+            <div><div className="tiny muted">Phone</div>{viewing.seller_phone || '—'}</div>
+            <div><div className="tiny muted">PAN</div><span className="mono">{viewing.pan || 'Pending'}</span></div>
+            <div><div className="tiny muted">GSTIN</div><span className="mono">{viewing.gstin || 'Not given'}</span></div>
+            <div>
+              <div className="tiny muted">PAN card</div>
+              {viewing.has_pan_document ? (
+                <button type="button" className="link-btn" onClick={() => openDocument(`/admin/sellers/${viewing.id}/documents/pan`).catch((e) => toast.error(e.message))}>
+                  Open PAN card
+                </button>
+              ) : (
+                <span className="muted">Missing</span>
+              )}
+            </div>
+            <div>
+              <div className="tiny muted">GST certificate</div>
+              {!viewing.gstin ? (
+                <span className="muted">Not needed</span>
+              ) : viewing.has_gst_document ? (
+                <button type="button" className="link-btn" onClick={() => openDocument(`/admin/sellers/${viewing.id}/documents/gst`).catch((e) => toast.error(e.message))}>
+                  Open certificate
+                </button>
+              ) : (
+                <span className="muted">Missing</span>
+              )}
+            </div>
+            <div><div className="tiny muted">Location</div>{[viewing.business_city, viewing.business_state].filter(Boolean).join(', ') || '—'}</div>
+            <div><div className="tiny muted">Shipping</div>{viewing.shipping_mode === 'mechitrakar' ? 'MeChitrakar ships' : 'Seller ships'}{viewing.packing_kit_requested ? ' · kit requested' : ''}</div>
+            <div><div className="tiny muted">Orders</div>{viewing.orders}</div>
+            <div><div className="tiny muted">Profile completed</div>{viewing.completed_at ? formatDate(viewing.completed_at) : 'Not yet'}</div>
+          </div>
+        ) : null}
+      </Modal>
 
       <Modal
         open={Boolean(removing)}

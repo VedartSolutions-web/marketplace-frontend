@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Drawer, Badge, Icon } from './UI.jsx';
 import { useAuth } from '../auth.jsx';
-import { ORDER_STATUSES, ORDER_STATUS_HELP, nextStatuses, formatDateTime, inr, titleCase } from '../api.js';
+import { ORDER_STATUSES, ORDER_STATUS_HELP, nextStatuses, formatDate, formatDateTime, inr, titleCase } from '../api.js';
+import { printPackingSlip, printInvoice } from '../lib/orderDocuments.js';
 
 export const CARRIERS = [
   'Delhivery',
@@ -95,11 +96,19 @@ export default function OrderDrawer({
       subtitle={`Placed ${formatDateTime(order.placed_at)}`}
       footer={
         <div className="drawer-foot">
-          {onPrint ? (
-            <button type="button" className="btn btn--ghost btn--sm drawer-foot__print" onClick={onPrint}>
-              <Icon name="printer" size={15} /> Print tracking slip
+          <div className="doc-actions" role="group" aria-label="Print documents">
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => printPackingSlip(order)}>
+              <Icon name="package" size={15} /> Packing slip
             </button>
-          ) : null}
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => printInvoice(order)}>
+              <Icon name="printer" size={15} /> Print invoice
+            </button>
+            {onPrint ? (
+              <button type="button" className="btn btn--ghost btn--sm" onClick={onPrint}>
+                <Icon name="truck" size={15} /> Tracking slip
+              </button>
+            ) : null}
+          </div>
           {canUpdate && options.length ? (
             <div className="status-update">
               <label htmlFor="order-status">Update order status</label>
@@ -272,6 +281,27 @@ export default function OrderDrawer({
             <p className="muted small">Seller net after platform fee: {inr(order.seller_net_total)}</p>
           ) : (
             <p className="muted small">Only the platform fee is deducted. Shipping is never charged to you.</p>
+          )}
+          {['cancelled', 'returned'].includes(currentStatus) ? null : (
+            <div className="payout-note">
+              <Icon name="clock" size={16} />
+              <p>
+                {order.payout_paid ? (
+                  <>{sellerView ? 'Your payout' : 'The seller payout'} for this order has been paid.</>
+                ) : order.payout_release_at ? (
+                  <>
+                    {sellerView ? 'Your payout' : 'The seller payout'} will be generated on{' '}
+                    <strong>{formatDate(order.payout_release_at)}</strong>: the {order.return_period_days ?? 7}-day return
+                    period after delivery ({formatDate(order.delivered_at)}) + 2 working days.
+                  </>
+                ) : (
+                  <>
+                    {sellerView ? 'Your payout' : 'The seller payout'} will be generated after the return period
+                    ({order.return_period_days ?? 7} days after delivery) + 2 working days.
+                  </>
+                )}
+              </p>
+            </div>
           )}
         </section>
 

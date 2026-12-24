@@ -13,6 +13,8 @@ import SellerSettings from './pages/SellerSettings.jsx';
 import AdminProducts from './pages/AdminProducts.jsx';
 import AdminOrders from './pages/AdminOrders.jsx';
 import AdminSellers from './pages/AdminSellers.jsx';
+import AdminCustomers from './pages/AdminCustomers.jsx';
+import AdminBanners from './pages/AdminBanners.jsx';
 import AdminHsn from './pages/AdminHsn.jsx';
 import AdminProductTypes from './pages/AdminProductTypes.jsx';
 import AdminPayouts from './pages/AdminPayouts.jsx';
@@ -41,6 +43,8 @@ export default function App() {
         <Route path="/admin/products" element={<AdminProducts />} />
         <Route path="/admin/orders" element={<AdminOrders />} />
         <Route path="/admin/sellers" element={<AdminSellers />} />
+        <Route path="/admin/customers" element={<AdminCustomers />} />
+        <Route path="/admin/banners" element={<AdminBanners />} />
         <Route path="/admin/hsn" element={<AdminHsn />} />
         <Route path="/admin/product-types" element={<AdminProductTypes />} />
         <Route path="/admin/payouts" element={<AdminPayouts />} />
