@@ -60,6 +60,16 @@ export function assetUrl(url) {
   return `${API_BASE}${url.startsWith('/') ? '' : '/'}${url}`;
 }
 
+/**
+ * Address for one of our uploaded images. Uses the stored /uploads/... path
+ * through the same API the panel talks to, so a preview works even when the
+ * server's PUBLIC_API_URL points somewhere else.
+ */
+export function uploadSrc(path, url) {
+  if (path && String(path).startsWith('/uploads/')) return assetUrl(path);
+  return assetUrl(url || '');
+}
+
 export async function api(path, { method = 'GET', body, signal } = {}) {
   const headers = {};
   const token = getToken();

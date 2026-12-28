@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, formatDate } from '../api.js';
+import { api, formatDate, uploadSrc } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { imageAcceptAttribute, prepareImageForUpload } from '../lib/image.js';
 import { Badge, EmptyState, Icon, Modal, Spinner, useToast } from './UI.jsx';
@@ -155,7 +155,7 @@ export default function SellerBanners() {
           <ul className="banner-list">
             {list.map((b) => (
               <li key={b.id} className="banner-row">
-                <img className="banner-row__img" src={b.image_url} alt="" loading="lazy" />
+                <img className="banner-row__img" src={uploadSrc(b.image_path, b.image_url)} alt="" loading="lazy" />
                 <div className="banner-row__body">
                   <div className="banner-row__top">
                     <strong>Banner #{b.id}</strong>
@@ -203,7 +203,7 @@ export default function SellerBanners() {
             <ImagePick
               label="Banner image *"
               hint="Wide image, best 1920 × 500 px. JPG, PNG or WebP, up to 2 MB."
-              url={form.image_url}
+              url={uploadSrc(form.image_path, form.image_url)}
               busy={busy === 'image'}
               onPick={(f) => upload(f, 'image')}
               wide
@@ -211,7 +211,7 @@ export default function SellerBanners() {
             <ImagePick
               label="Mobile image (optional)"
               hint="Shown on phones, best 1080 × 600 px. Without it, the main image is used."
-              url={form.mobile_image_url}
+              url={uploadSrc(form.mobile_image_path, form.mobile_image_url)}
               busy={busy === 'mobile_image'}
               onPick={(f) => upload(f, 'mobile_image')}
               onClear={() => setForm((f) => ({ ...f, mobile_image_path: '', mobile_image_url: '' }))}

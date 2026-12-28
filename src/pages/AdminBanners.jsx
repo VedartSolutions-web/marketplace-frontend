@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, formatDate } from '../api.js';
+import { api, formatDate, uploadSrc } from '../api.js';
 import { EmptyState, Field, Icon, Modal, Spinner, useToast } from '../components/UI.jsx';
 
 // Admin: review seller banners before they show on mechitrakar.com.
@@ -107,7 +107,7 @@ export default function AdminBanners() {
           {data.banners.map((b) => (
             <article key={b.id} className="card banner-card">
               <a href={b.image_url} target="_blank" rel="noreferrer" className="banner-card__img">
-                <img src={b.image_url} alt={b.title} loading="lazy" />
+                <img src={uploadSrc(b.image_path, b.image_url)} alt={b.title} loading="lazy" />
               </a>
               <div className="banner-card__body">
                 <strong>{b.title}</strong>

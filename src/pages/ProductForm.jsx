@@ -1192,7 +1192,7 @@ export default function ProductForm() {
                       className="input"
                       value={form.description}
                       onChange={set('description')}
-                      placeholder="Describe the product: what it is made of, its size, finish, what is in the box and how to care for it. e.g. Pair of hand-polished solid brass diyas, 3 inch each, ideal for Diwali puja and home decor."
+                      placeholder="Describe the product."
                     />
                   </Field>
 

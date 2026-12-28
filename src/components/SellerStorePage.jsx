@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, assetUrl, formatDateTime } from '../api.js';
+import { api, formatDateTime, uploadSrc } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { Field, Icon, useToast } from './UI.jsx';
 import { imageAcceptAttribute, prepareImageForUpload } from '../lib/image.js';
@@ -17,6 +17,9 @@ export default function SellerStorePage() {
   const fileRef = useRef(null);
   const [description, setDescription] = useState(p?.store_description || '');
   const [busy, setBusy] = useState('');
+  const [logoFailed, setLogoFailed] = useState(false);
+  const logoSrc = uploadSrc(p?.store_logo_path, p?.store_logo_url);
+  useEffect(() => setLogoFailed(false), [logoSrc]);
 
   useEffect(() => {
     setDescription(p?.store_description || '');
@@ -94,8 +97,8 @@ export default function SellerStorePage() {
 
         <div className="store-page__row">
           <div className="store-page__logo">
-            {p?.store_logo_url ? (
-              <img src={assetUrl(p.store_logo_url)} alt="Store logo" />
+            {logoSrc && !logoFailed ? (
+              <img src={logoSrc} alt="Store logo" onError={() => setLogoFailed(true)} />
             ) : (
               <Icon name="image" size={26} />
             )}
@@ -103,6 +106,11 @@ export default function SellerStorePage() {
           <div className="store-page__logo-text">
             <strong>Store logo</strong>
             <p className="tiny muted">Square image, at least 400 × 400 px. JPG, PNG or WebP up to 2 MB.</p>
+            {logoFailed ? (
+              <p className="tiny" style={{ color: '#b91c1c', margin: '0 0 8px' }}>
+                Your logo is saved, but its preview could not be loaded. Try uploading it again.
+              </p>
+            ) : null}
             <div className="store-page__buttons">
               <button type="button" className="btn btn--secondary btn--sm" disabled={Boolean(busy)} onClick={() => fileRef.current?.click()}>
                 <Icon name="upload" size={14} /> {busy === 'logo' ? 'Uploading…' : p?.store_logo_url ? 'Change logo' : 'Upload logo'}
