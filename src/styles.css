@@ -5224,3 +5224,53 @@ body {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.settings-columns {
+  margin-top: 4px;
+}
+
+.settings-columns form {
+  display: contents;
+}
+
+.settings-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.settings-tile {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--surface-2, #f8fafc);
+  min-width: 0;
+}
+
+.settings-tile h4 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted, #6b7a88);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.settings-tile p {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink, #0f1720);
+  overflow-wrap: anywhere;
+}
+
+.settings-columns .row-between {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .settings-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

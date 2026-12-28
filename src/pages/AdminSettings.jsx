@@ -100,20 +100,15 @@ export default function AdminSettings() {
   return (
     <div className="page-fade">
       <SettingsTabs />
-      <div className="page__head">
-        <div>
-          <h2>Marketplace settings</h2>
-          <p>Fees apply to new orders only — existing order totals never change.</p>
-        </div>
-      </div>
 
       <div className="settings-columns">
-      <form className="settings-form" onSubmit={save}>
+      <div className="settings-form">
+      <form onSubmit={save}>
         <div className="card">
           <div className="card__head">
             <div>
               <h3>Fees &amp; shipping</h3>
-              <p>The only deductions in the marketplace.</p>
+              <p>The only deductions in the marketplace. Changes apply to new orders only.</p>
             </div>
           </div>
           <div className="card__body">
@@ -211,8 +206,6 @@ export default function AdminSettings() {
           </div>
         </div>
       </form>
-
-      <div className="settings-form">
         <div className="card">
           <div className="card__head">
             <div>
@@ -228,24 +221,22 @@ export default function AdminSettings() {
             )}
           </div>
           <div className="card__body">
-            <div className="form-grid">
-              <div className="sync-block">
+            <div className="settings-tiles">
+              <div className="settings-tile">
                 <h4>Store</h4>
-                <p className="tiny muted">
-                  <strong>{shopify?.configuration?.shop_domain || 'Not set'}</strong>
-                </p>
+                <p>{shopify?.configuration?.shop_domain || 'Not set'}</p>
               </div>
-              <div className="sync-block">
+              <div className="settings-tile">
                 <h4>Sales channel</h4>
-                <p className="tiny muted">{shopify?.connection?.sales_channel || 'Online Store (default)'}</p>
+                <p>{shopify?.connection?.sales_channel || 'Online Store (default)'}</p>
               </div>
-              <div className="sync-block">
+              <div className="settings-tile">
                 <h4>Listings on Marketplace</h4>
-                <p className="tiny muted">{shopify?.synced_products || 0} seller product(s) linked</p>
+                <p>{shopify?.synced_products || 0} seller product(s) linked</p>
               </div>
-              <div className="sync-block">
+              <div className="settings-tile">
                 <h4>Publishing</h4>
-                <p className="tiny muted">Admin-approved — sellers cannot publish on their own</p>
+                <p>Admin-approved; sellers cannot publish on their own</p>
               </div>
             </div>
 
@@ -272,7 +263,9 @@ export default function AdminSettings() {
             </div>
           </div>
         </div>
+      </div>
 
+      <div className="settings-form">
         <FormMetafieldsCard />
       </div>
       </div>
