@@ -120,22 +120,6 @@ export default function Login() {
           New to MeChitrakar? <Link to="/register">Create a seller account</Link>
         </p>
 
-        <div className="auth-demo">
-          <strong>Demo accounts</strong>
-          <div className="row-between" style={{ marginTop: 6 }}>
-            <span>Seller · seller@mechitrakar.com</span>
-            <button type="button" onClick={() => fillDemo('seller')}>
-              Use seller
-            </button>
-          </div>
-          <div className="row-between" style={{ marginTop: 4 }}>
-            <span>Admin · admin@mechitrakar.com</span>
-            <button type="button" onClick={() => fillDemo('admin')}>
-              Use admin
-            </button>
-          </div>
-          <p style={{ marginTop: 6 }}>Password: Seller@12345 / Admin@12345</p>
-        </div>
       </div>
     </AuthShell>
   );
