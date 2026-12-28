@@ -107,7 +107,8 @@ export default function AdminSettings() {
         </div>
       </div>
 
-      <form className="settings-form" onSubmit={save} style={{ marginBottom: 16 }}>
+      <div className="settings-columns">
+      <form className="settings-form" onSubmit={save}>
         <div className="card">
           <div className="card__head">
             <div>
@@ -116,6 +117,7 @@ export default function AdminSettings() {
             </div>
           </div>
           <div className="card__body">
+            <div className="form-grid">
             <Field
               label="Platform fee (%)"
               htmlFor="platform_fee_percent"
@@ -185,6 +187,8 @@ export default function AdminSettings() {
                 onChange={set('return_period_days')}
               />
             </Field>
+
+            </div>
 
             <div className="alert alert--info">
               <Icon name="percent" size={17} />
@@ -270,6 +274,7 @@ export default function AdminSettings() {
         </div>
 
         <FormMetafieldsCard />
+      </div>
       </div>
     </div>
   );

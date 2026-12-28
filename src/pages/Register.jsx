@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import InviteSignup from '../components/InviteSignup.jsx';
 import AuthShell from '../components/AuthShell.jsx';
 import OtpForm from '../components/OtpForm.jsx';
 import { Field, Icon, Modal } from '../components/UI.jsx';
@@ -8,6 +9,12 @@ import { api, ApiError } from '../api.js';
 const EMPTY = { name: '', email: '', password: '', confirmPassword: '' };
 
 export default function Register() {
+  // /register?invite=TOKEN opens the invited-vendor sign-up instead.
+  const invite = new URLSearchParams(useLocation().search).get('invite');
+  return invite ? <InviteSignup token={invite} /> : <SellerRegister />;
+}
+
+function SellerRegister() {
   const navigate = useNavigate();
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState({});

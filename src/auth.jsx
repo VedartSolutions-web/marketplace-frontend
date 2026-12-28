@@ -56,6 +56,15 @@ export function AuthProvider({ children }) {
     [applySession],
   );
 
+  /** Start a session from a response that already signed the user in (invite sign-up). */
+  const acceptSession = useCallback(
+    (data) => {
+      setToken(data.token);
+      applySession(data);
+    },
+    [applySession],
+  );
+
   /** Admin: open a seller's panel. The admin session is kept for "Back to admin". */
   const loginAsSeller = useCallback(async (sellerId) => {
     const data = await api(`/admin/sellers/${sellerId}/login-as`, { method: 'POST' });
@@ -102,13 +111,14 @@ export function AuthProvider({ children }) {
       isAdmin: user?.role === 'admin',
       impersonatedBy,
       login,
+      acceptSession,
       loginAsSeller,
       backToAdmin,
       logout,
       refresh,
       updateProfileState,
     }),
-    [user, profile, profileComplete, loading, impersonatedBy, login, loginAsSeller, backToAdmin, logout, refresh, updateProfileState],
+    [user, profile, profileComplete, loading, impersonatedBy, login, acceptSession, loginAsSeller, backToAdmin, logout, refresh, updateProfileState],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

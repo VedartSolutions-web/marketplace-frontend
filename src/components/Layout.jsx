@@ -20,6 +20,7 @@ const ADMIN_NAV = [
   { to: '/admin/sellers', label: 'Sellers', icon: 'store' },
   { to: '/admin/customers', label: 'Customers', icon: 'users' },
   { to: '/admin/banners', label: 'Banners', icon: 'image' },
+  { to: '/admin/packing-kits', label: 'Packing kits', icon: 'package' },
   { to: '/admin/payouts', label: 'Payouts', icon: 'wallet' },
   // Product types and HSN codes are tabs inside Marketplace settings.
   { to: '/admin/settings', label: 'Marketplace settings', icon: 'settings', also: ['/admin/product-types', '/admin/hsn'] },
@@ -43,6 +44,7 @@ const TITLES = {
   '/admin/hsn': ['Marketplace settings', 'HSN codes sellers choose from for their products.'],
   '/admin/product-types': ['Marketplace settings', 'Product types with their HSN code and GST rate.'],
   '/admin/banners': ['Banners', 'Review seller banners before they show on mechitrakar.com.'],
+  '/admin/packing-kits': ['Packing kits', 'Ship free starter kits and approve refills for sellers.'],
   '/admin/payouts': ['Seller payouts', 'Release earnings to sellers.'],
   '/admin/shopify': ['Marketplace', 'Connect your store and sync products and orders.'],
   '/admin/settings': ['Marketplace settings', 'Fees, shipping, returns, product types and HSN codes.'],

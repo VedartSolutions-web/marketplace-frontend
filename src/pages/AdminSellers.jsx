@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, formatDate, inr, openDocument } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { EmptyState, Icon, Modal, Spinner, useToast } from '../components/UI.jsx';
+import { InviteVendorModal, InvitesList } from '../components/VendorInvites.jsx';
 
 const AVATAR_COLORS = ['#3f5f73', '#0f5a4f', '#2e8de8', '#8a4fd1', '#d9622b', '#b8346a', '#2f7d32', '#7a5b14'];
 const avatarColor = (name = '') =>
@@ -38,14 +39,35 @@ export default function AdminSellers() {
   const [confirmText, setConfirmText] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const [invites, setInvites] = useState([]);
+  const [invitesLoading, setInvitesLoading] = useState(true);
+  const [inviting, setInviting] = useState(false);
+
   const load = () =>
     api('/admin/sellers')
       .then((data) => setSellers(data.sellers))
       .catch((err) => toast.error(err.message))
       .finally(() => setLoading(false));
 
+  const loadInvites = () =>
+    api('/admin/invites')
+      .then((data) => setInvites(data.invites))
+      .catch((err) => toast.error(err.message))
+      .finally(() => setInvitesLoading(false));
+
+  const upsertInvite = (invite) => {
+    setInvites((list) => {
+      // A new invite for the same email replaces the open one.
+      const rest = list
+        .filter((x) => x.id !== invite.id)
+        .map((x) => (x.email === invite.email && x.status === 'pending' ? { ...x, status: 'cancelled' } : x));
+      return [invite, ...rest].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    });
+  };
+
   useEffect(() => {
     load();
+    loadInvites();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -124,8 +146,9 @@ export default function AdminSellers() {
       approved: sellers.filter((s) => s.profile_status === 'complete').length,
       pending: sellers.filter((s) => s.profile_status !== 'complete' && s.profile_status !== 'removed').length,
       removed: sellers.filter((s) => s.profile_status === 'removed').length,
+      invites: invites.filter((i) => i.status === 'pending').length,
     }),
-    [sellers],
+    [sellers, invites],
   );
 
   const filtered = useMemo(() => {
@@ -154,6 +177,7 @@ export default function AdminSellers() {
     { key: 'approved', label: 'Approved' },
     { key: 'pending', label: 'Pending' },
     ...(counts.removed ? [{ key: 'removed', label: 'Removed' }] : []),
+    { key: 'invites', label: 'Invites' },
   ];
 
   return (
@@ -165,14 +189,17 @@ export default function AdminSellers() {
             {counts.approved + counts.pending} sellers · {counts.approved} approved · {counts.pending} still onboarding
           </p>
         </div>
-        {missingCollections ? (
-          <div className="page__actions">
+        <div className="page__actions">
+          {missingCollections ? (
             <button type="button" className="btn btn--secondary" disabled={syncing === 'all'} onClick={syncMissing}>
               <Icon name="refresh" size={16} />
               {syncing === 'all' ? 'Creating collections…' : `Create ${missingCollections} missing collection${missingCollections === 1 ? '' : 's'}`}
             </button>
-          </div>
-        ) : null}
+          ) : null}
+          <button type="button" className="btn btn--primary" onClick={() => setInviting(true)}>
+            <Icon name="plus" size={16} /> Invite vendor
+          </button>
+        </div>
       </div>
 
       <div className="tabs" role="tablist" aria-label="Seller status">
@@ -195,7 +222,7 @@ export default function AdminSellers() {
           <Icon name="search" size={17} />
           <input
             className="input"
-            placeholder="Search by seller, business, phone or GSTIN"
+            placeholder={filter === 'invites' ? 'Search invitations by email, name or business' : 'Search by seller, business, phone or GSTIN'}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             aria-label="Search sellers"
@@ -204,7 +231,9 @@ export default function AdminSellers() {
       </div>
 
       <div className="card">
-        {loading ? (
+        {filter === 'invites' ? (
+          <InvitesList invites={invites} loading={invitesLoading} search={search} onChanged={upsertInvite} />
+        ) : loading ? (
           <Spinner label="Loading sellers…" />
         ) : filtered.length === 0 ? (
           <EmptyState icon="store" title="No sellers here" text="Try another tab or search." />
@@ -340,6 +369,8 @@ export default function AdminSellers() {
           </div>
         )}
       </div>
+
+      <InviteVendorModal open={inviting} onClose={() => setInviting(false)} onSent={upsertInvite} />
 
       <Modal
         open={Boolean(viewing)}

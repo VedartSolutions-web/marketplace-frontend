@@ -4,6 +4,7 @@ import { formatDate, formatDateTime, openDocument } from '../api.js';
 import { Icon, useToast } from '../components/UI.jsx';
 import SellerBanners from '../components/SellerBanners.jsx';
 import SellerStorePage from '../components/SellerStorePage.jsx';
+import PackingKitCard from '../components/PackingKitCard.jsx';
 
 function mask(value) {
   if (!value) return '—';
@@ -214,6 +215,12 @@ export default function SellerSettings() {
       <div style={{ marginTop: 18 }}>
         <SellerStorePage />
       </div>
+
+      {profileComplete ? (
+        <div style={{ marginTop: 18 }}>
+          <PackingKitCard />
+        </div>
+      ) : null}
 
       {profileComplete ? (
         <div style={{ marginTop: 18 }}>

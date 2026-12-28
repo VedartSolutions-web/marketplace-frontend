@@ -4,11 +4,22 @@ import { useAuth } from '../auth.jsx';
 import AdminDashboard from './AdminDashboard.jsx';
 import { api, formatDate, inr, titleCase } from '../api.js';
 import { Badge, EmptyState, Icon, Spinner, StatCard, useToast } from '../components/UI.jsx';
+import PackingKitCard from '../components/PackingKitCard.jsx';
 
+// Same required fields as the profile form and the server. GSTIN is optional,
+// so a seller without GST still sees "Business information" as done.
 const STEP_CHECKS = [
-  { key: 'business', label: 'Business information', fields: ['business_name', 'gstin', 'business_address', 'business_pincode'] },
+  {
+    key: 'business',
+    label: 'Business information',
+    fields: ['business_name', 'business_type', 'pan', 'business_address', 'business_city', 'business_state', 'business_pincode'],
+  },
   { key: 'seller', label: 'Seller contact details', fields: ['seller_name', 'seller_phone'] },
-  { key: 'shipping', label: 'Shipping & pickup address', fields: ['pickup_address', 'pickup_pincode'] },
+  {
+    key: 'shipping',
+    label: 'Shipping & pickup address',
+    fields: ['pickup_address', 'pickup_city', 'pickup_state', 'pickup_pincode', 'pickup_phone', 'shipping_partner'],
+  },
   { key: 'bank', label: 'Bank details for payouts', fields: ['bank_account_name', 'bank_account_number', 'bank_ifsc'] },
 ];
 
@@ -335,22 +346,7 @@ function SellerDashboard() {
             </div>
           </div>
 
-          {!isAdmin && profileComplete && !profile?.packing_kit_requested ? (
-            <div className="card">
-              <div className="card__body">
-                <div className="kit__banner">
-                  <span className="kit__icon"><Icon name="package" size={22} /></span>
-                  <div>
-                    <strong>Claim your free packing kit</strong>
-                    <p>Branded tape, mailers and thank-you cards.</p>
-                  </div>
-                </div>
-                <Link className="btn btn--outline btn--block btn--sm" to="/profile" style={{ marginTop: 12 }}>
-                  Claim in profile
-                </Link>
-              </div>
-            </div>
-          ) : null}
+          {!isAdmin ? <PackingKitCard compact /> : null}
         </div>
       </div>
     </div>
