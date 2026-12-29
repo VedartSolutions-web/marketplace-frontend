@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Link, NavLink, Navigate, useParams } from 'react-router-dom';
 import PublicLayout from '../components/PublicLayout.jsx';
 import { POLICIES, SITE, useMarketplaceInfo } from '../lib/site.js';
-import { POLICY_CONTENT } from '../lib/policies.jsx';
+import { POLICY_CONTENT } from '../components/Policies.jsx';
 
 /** /policies/:slug — seller terms, fees, shipping, returns, prohibited products, privacy, contact. */
 export default function Policy() {
