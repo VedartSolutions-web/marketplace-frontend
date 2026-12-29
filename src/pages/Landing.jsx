@@ -110,78 +110,92 @@ export default function Landing() {
 
   return (
     <PublicLayout>
-      <section className="landing-hero">
-        <div className="landing-hero__text">
-          <span className="landing-pill">
-            <Icon name="store" size={14} /> Now inviting sellers across India
-          </span>
-          <h1>
-            Sell your products to customers across India on <span>mechitrakar.com</span>
-          </h1>
-          <p>
-            Join the MeChitrakar marketplace for makers, artisans and regional brands. Get your own store page, ship
-            with your courier and get paid to your bank.
-          </p>
-          <div className="landing-hero__cta">
-            <Link className="btn btn--primary btn--lg" to={startTo}>
-              {startLabel} <Icon name="chevronRight" size={18} />
-            </Link>
-            <a
-              className="btn btn--outline btn--lg"
-              href={whatsappLink('Hi MeChitrakar, I want to sell on the marketplace.')}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <Icon name="phone" size={17} /> Talk to us on WhatsApp
-            </a>
+      <section className="hero2">
+        <div className="hero2__inner">
+          <div className="hero2__text">
+            <span className="hero2__pill">
+              <span className="hero2__pulse" /> Now inviting sellers across India
+            </span>
+            <h1>
+              Your brand. Your store.
+              <span className="hero2__accent">Customers across India.</span>
+            </h1>
+            <p>
+              Sell on <strong>mechitrakar.com</strong> with your own store page. Ship with your courier and get paid
+              straight to your bank. Made for makers, artisans and regional brands.
+            </p>
+            <div className="hero2__cta">
+              <Link className="btn btn--primary btn--lg" to={startTo}>
+                {startLabel} <Icon name="chevronRight" size={18} />
+              </Link>
+              <a
+                className="btn hero2__wa btn--lg"
+                href={whatsappLink('Hi MeChitrakar, I want to sell on the marketplace.')}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Icon name="phone" size={17} /> Talk to us on WhatsApp
+              </a>
+            </div>
+            <div className="hero2__facts">
+              <div>
+                <b>₹0</b>
+                <span>to join and list</span>
+              </div>
+              <div>
+                <b>{info.platform_fee_percent}%</b>
+                <span>fee only when you sell</span>
+              </div>
+              <div>
+                <b>Free</b>
+                <span>packing kit to start</span>
+              </div>
+            </div>
           </div>
-          <ul className="landing-hero__points">
-            <li>
-              <Icon name="check" size={16} /> No joining fee
-            </li>
-            <li>
-              <Icon name="check" size={16} /> {info.platform_fee_percent}% fee only when you sell
-            </li>
-            <li>
-              <Icon name="check" size={16} /> Free packing kit
-            </li>
-          </ul>
-        </div>
 
-        <div className="landing-hero__art" aria-hidden="true">
-          <div className="hero-card hero-card--main">
-            <div className="hero-card__head">
-              <span className="hero-dot" />
-              <strong>Seller dashboard</strong>
-            </div>
-            <div className="hero-stats">
-              <div>
-                <small>Order #1042</small>
-                <b>Packed</b>
+          <div className="hero2__visual" aria-hidden="true">
+            <div className="hero2__glow" />
+            <div className="hero2__browser">
+              <div className="hero2__bar">
+                <span />
+                <span />
+                <span />
+                <em>mechitrakar.com/collections/your-brand</em>
               </div>
-              <div>
-                <small>Next payout</small>
-                <b>{rupees(payout)}</b>
+              <div className="hero2__banner">
+                <div className="hero2__logo">YB</div>
+                <div>
+                  <strong>Your Brand</strong>
+                  <small>Handmade in Maharashtra</small>
+                </div>
+              </div>
+              <div className="hero2__products">
+                {['p1', 'p2', 'p3'].map((k, i) => (
+                  <div key={k} className="hero2__product">
+                    <div className={`hero2__thumb hero2__thumb--${i + 1}`} />
+                    <i />
+                    <i className="short" />
+                  </div>
+                ))}
               </div>
             </div>
-            <div className="hero-bars">
-              {[40, 62, 48, 80, 66, 92, 74].map((h, i) => (
-                <span key={i} style={{ height: `${h}%` }} />
-              ))}
+            <div className="hero2__toast hero2__toast--order">
+              <span className="hero2__toast-icon hero2__toast-icon--orange">
+                <Icon name="package" size={17} />
+              </span>
+              <div>
+                <strong>New order</strong>
+                <small>Ready to pack and ship</small>
+              </div>
             </div>
-          </div>
-          <div className="hero-card hero-card--order">
-            <Icon name="truck" size={18} />
-            <div>
-              <strong>Order shipped</strong>
-              <small>Tracking shared with the customer</small>
-            </div>
-          </div>
-          <div className="hero-card hero-card--paid">
-            <Icon name="wallet" size={18} />
-            <div>
-              <strong>Payout released</strong>
-              <small>Sent to your bank account</small>
+            <div className="hero2__toast hero2__toast--paid">
+              <span className="hero2__toast-icon hero2__toast-icon--teal">
+                <Icon name="wallet" size={17} />
+              </span>
+              <div>
+                <strong>Payout {rupees(payout)}</strong>
+                <small>Sent to your bank account</small>
+              </div>
             </div>
           </div>
         </div>
