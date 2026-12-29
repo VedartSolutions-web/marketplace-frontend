@@ -22,6 +22,8 @@ import AdminPayouts from './pages/AdminPayouts.jsx';
 import AdminSettings from './pages/AdminSettings.jsx';
 import AdminShopify from './pages/AdminShopify.jsx';
 import TrackOrder from './pages/TrackOrder.jsx';
+import Landing from './pages/Landing.jsx';
+import Policy from './pages/Policy.jsx';
 
 export default function App() {
   return (
@@ -30,6 +32,10 @@ export default function App() {
       <Route path="/register" element={<Register />} />
       {/* Public: buyers track orders here (linked from mechitrakar.com). */}
       <Route path="/track" element={<TrackOrder />} />
+      {/* Public: seller landing page and policies. */}
+      <Route path="/" element={<Landing />} />
+      <Route path="/policies" element={<Navigate to="/policies/seller-terms" replace />} />
+      <Route path="/policies/:slug" element={<Policy />} />
 
       <Route element={<Layout />}>
         <Route path="/dashboard" element={<Dashboard />} />
@@ -54,7 +60,7 @@ export default function App() {
         <Route path="/admin/shopify" element={<AdminShopify />} />
       </Route>
 
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }

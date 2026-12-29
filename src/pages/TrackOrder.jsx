@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, formatDate, formatDateTime } from '../api.js';
 import { Icon, Spinner } from '../components/UI.jsx';
-import logo from '../public/logo_tm.png';
+import PublicLayout from '../components/PublicLayout.jsx';
 
 /**
  * Public order tracking page for buyers: /track (optionally /track?order=1042).
@@ -209,15 +209,9 @@ export default function TrackOrder() {
   const shipments = result?.shipments || [];
 
   return (
-    <div className="track-page">
-      <header className="track-top">
-        <a className="track-brand" href="https://mechitrakar.com">
-          <img src={logo} alt="" width={32} height={32} />
-          MeChitrakar
-        </a>
-      </header>
-
-      <main className="track-main">
+    <PublicLayout>
+      <div className="track-page">
+      <div className="track-main">
         <div className="track-hero">
           <span className="track-hero__icon">
             <Icon name="truck" size={22} />
@@ -296,7 +290,8 @@ export default function TrackOrder() {
             </p>
           </div>
         ) : null}
-      </main>
-    </div>
+      </div>
+      </div>
+    </PublicLayout>
   );
 }
