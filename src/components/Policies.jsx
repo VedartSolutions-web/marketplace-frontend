@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { SITE, rupees, whatsappLink } from './site.js';
+import { SITE, rupees, whatsappLink } from '../lib/site';
 
 /*
  * Policy pages. Numbers (fees, shipping, return days, payout timing) come from
