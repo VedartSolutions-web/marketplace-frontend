@@ -108,7 +108,6 @@ export default function PublicLayout({ children, minimalNav = false }) {
             <Link to="/#how-it-works">How it works</Link>
             <Link to="/policies/fees-and-payouts">Fees &amp; payouts</Link>
             <Link to="/policies/seller-terms">Seller terms</Link>
-            <Link to="/policies/prohibited-products">Prohibited products</Link>
           </div>
 
           <div className="public-foot__col">

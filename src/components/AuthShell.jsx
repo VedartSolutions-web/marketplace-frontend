@@ -7,7 +7,7 @@ export default function AuthShell({ children }) {
     <div className="auth">
       <section className="auth__brand">
         <div className="auth__logo">
-          <a href="https://mechitrakar.com" rel="noopener noreferrer">
+          <a href="https://seller.mechitrakar.com" rel="noopener noreferrer">
           <span className="brand-mark">
             <img
               src={logo}

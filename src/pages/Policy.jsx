@@ -4,7 +4,7 @@ import PublicLayout from '../components/PublicLayout.jsx';
 import { POLICIES, SITE, useMarketplaceInfo } from '../lib/site.js';
 import { POLICY_CONTENT } from '../components/Policies.jsx';
 
-/** /policies/:slug — seller terms, fees, shipping, returns, prohibited products, privacy, contact. */
+/** /policies/:slug — seller terms, fees, shipping, returns, privacy, contact. */
 export default function Policy() {
   const { slug } = useParams();
   const info = useMarketplaceInfo();

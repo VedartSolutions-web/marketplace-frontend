@@ -33,7 +33,6 @@ export const POLICIES = [
   { slug: 'fees-and-payouts', title: 'Fees & payouts' },
   { slug: 'shipping', title: 'Shipping policy' },
   { slug: 'returns', title: 'Returns & refunds' },
-  { slug: 'prohibited-products', title: 'Prohibited products' },
   { slug: 'privacy', title: 'Privacy policy' },
   { slug: 'contact', title: 'Contact & grievances' },
 ];

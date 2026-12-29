@@ -54,17 +54,6 @@ const STEPS = [
   },
 ];
 
-const CATEGORIES = [
-  'Pooja & festival items',
-  'Home décor & wall art',
-  'Handicrafts & handlooms',
-  'Brass, copper & terracotta',
-  'Traditional jewellery',
-  'Gifts & personalised items',
-  'Festive decoration & lighting',
-  'Books, art & stationery',
-];
-
 function Faq({ info }) {
   const [open, setOpen] = useState(0);
   const items = [
@@ -288,23 +277,7 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="landing-section landing-section--tint">
-        <div className="landing-head">
-          <span className="landing-eyebrow">What you can sell</span>
-          <h2>Made for India’s makers</h2>
-          <p>mechitrakar.com is where customers shop for Indian festivals, culture and the home.</p>
-        </div>
-        <div className="landing-tags">
-          {CATEGORIES.map((c) => (
-            <span key={c}>{c}</span>
-          ))}
-        </div>
-        <p className="landing-center small muted">
-          Some products cannot be sold. See the <Link to="/policies/prohibited-products">prohibited products list</Link>.
-        </p>
-      </section>
-
-      <section className="landing-section" id="faq">
+      <section className="landing-section landing-section--tint" id="faq">
         <div className="landing-head">
           <span className="landing-eyebrow">FAQ</span>
           <h2>Questions sellers ask</h2>

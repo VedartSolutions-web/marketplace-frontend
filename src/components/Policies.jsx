@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { SITE, rupees, whatsappLink } from '../lib/site.js';
+import { SITE, rupees, whatsappLink } from './site.js';
 
 /*
  * Policy pages. Numbers (fees, shipping, return days, payout timing) come from
@@ -62,8 +62,8 @@ export const POLICY_CONTENT = {
             designs without permission.
           </li>
           <li>
-            We may edit listings for clarity, search or formatting, decline them, or remove them at any time, including for
-            the reasons in our <Link to="/policies/prohibited-products">prohibited products list</Link>.
+            We may edit listings for clarity, search or formatting, decline them, or remove them at any time, including
+            products whose sale is banned or restricted by law.
           </li>
           <li>
             You allow MeChitrakar to show your listings, logo, banner, store description and product media on{' '}
@@ -300,42 +300,6 @@ export const POLICY_CONTENT = {
           <li>Your bank or payment provider may take a few working days to show the refund.</li>
           <li>Cancelled orders that have not shipped are refunded in full.</li>
         </ul>
-      </>
-    ),
-  },
-
-  'prohibited-products': {
-    title: 'Prohibited products',
-    intro: 'Products that may not be listed on the MeChitrakar marketplace. Listings that break these rules are removed.',
-    body: () => (
-      <>
-        <h2>Never allowed</h2>
-        <ul>
-          <li>Weapons, ammunition, explosives, fireworks and their parts.</li>
-          <li>Drugs, narcotics, prescription medicines and drug paraphernalia.</li>
-          <li>Alcohol, tobacco, e-cigarettes and related products.</li>
-          <li>
-            Products from protected wildlife, including ivory, animal skins, shells, coral and feathers protected under the
-            Wild Life (Protection) Act, 1972.
-          </li>
-          <li>Counterfeit, replica or pirated goods, and anything that infringes a trademark, copyright or design.</li>
-          <li>Adult or sexually explicit products and material.</li>
-          <li>Hazardous materials, including flammable, corrosive or toxic substances.</li>
-          <li>Live animals and plants restricted by law.</li>
-          <li>Currency, coins, stamps sold as legal tender, and financial instruments.</li>
-          <li>Stolen goods, and products whose sale is banned or restricted in India.</li>
-          <li>
-            Products or designs that disrespect any religion, community, national symbol or great personality, or that
-            promote hatred or violence.
-          </li>
-        </ul>
-
-        <h2>Allowed only with licences</h2>
-        <ul>
-          <li>Food products need a valid FSSAI licence or registration, shown on the label and in the listing.</li>
-          <li>Cosmetics and products with specific labelling or safety rules must meet them in full.</li>
-        </ul>
-        <p>If you are unsure whether a product is allowed, ask us before listing it: <Contact />.</p>
       </>
     ),
   },
