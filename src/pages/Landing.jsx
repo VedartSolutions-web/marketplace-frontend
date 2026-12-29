@@ -166,7 +166,7 @@ export default function Landing() {
                 <div className="hero2__logo">YB</div>
                 <div>
                   <strong>Your Brand</strong>
-                  <small>Handmade in Maharashtra</small>
+                  <small>Handmade Products</small>
                 </div>
               </div>
               <div className="hero2__products">

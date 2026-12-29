@@ -117,7 +117,7 @@ export default function Layout() {
             />
           </span>
           <div>
-            <strong className="notranslate" translate="no">MECHITRAKAR</strong>
+            <strong className="notranslate" translate="no">MeChitrakar</strong>
             <span>{isAdmin ? 'Marketplace admin' : 'Seller Central'}</span>
           </div>
           <button type="button" className="icon-btn sidebar__close" onClick={() => setNavOpen(false)} aria-label="Close menu">
