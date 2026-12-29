@@ -16,8 +16,8 @@ export default function AuthShell({ children }) {
               height={40}
             />
           </span>
-          MeChitrakar
           </a>
+          MeChitrakar
         </div>
 
         <div className="auth__story">
