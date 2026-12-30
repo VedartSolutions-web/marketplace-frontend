@@ -90,7 +90,7 @@ export default function Orders() {
       <div className="page__head">
         <div>
           <h2>Your orders</h2>
-          <p>Orders placed on shop.mechitrakar.com that include your products.</p>
+          <p>Orders placed on mechitrakar.com that include your products.</p>
         </div>
         <div className="page__actions">
           <span className="badge badge--mechitrakar">

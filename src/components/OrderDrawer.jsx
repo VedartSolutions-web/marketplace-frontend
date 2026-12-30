@@ -196,7 +196,7 @@ export default function OrderDrawer({
             {isMechitrakar ? 'Fulfilled by Mechitrakar' : 'Seller fulfilled'}
           </Badge>
           <Badge status={order.payment_status}>{titleCase(order.payment_status)}</Badge>
-          <span className="muted small">{titleCase(order.source)} order</span>
+          <span className="muted small">{order.source === 'shopify' ? `Marketplace order` : 'Standard order'}</span>
         </div>
 
         <section className="panel">

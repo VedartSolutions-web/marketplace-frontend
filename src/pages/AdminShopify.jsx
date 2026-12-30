@@ -511,7 +511,7 @@ export default function AdminShopify() {
                     className="input"
                     value={baseUrl}
                     onChange={(e) => setBaseUrl(e.target.value)}
-                    placeholder="https://shop.mechitrakar.com"
+                    placeholder="https://mechitrakar.com"
                   />
                 </Field>
                 <button

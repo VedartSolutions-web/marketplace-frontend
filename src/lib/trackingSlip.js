@@ -301,7 +301,7 @@ export function trackingSlipHtml(order, { trackingNumber = '', carrier = '', sel
 
     <div class="label-foot">
       <div><div class="big">${esc((reference.source === 'courier' && carrierName ? carrierName : 'MeChitrakar').toUpperCase().slice(0, 14))}</div>
-      <div class="soldon">Sold on: shop.mechitrakar.com</div></div>
+      <div class="soldon">Sold on: mechitrakar.com</div></div>
       <div class="by">${order?.fulfillment_by === 'mechitrakar' ? 'MeChitrakar' : 'SELLER'}</div>
     </div>
   </section>
@@ -309,7 +309,7 @@ export function trackingSlipHtml(order, { trackingNumber = '', carrier = '', sel
   <!-- ============ TAX INVOICE ============ -->
   <section class="panel">
     <div class="inv-head">
-      <div class="logo">MeChitrakar<small>shop.mechitrakar.com</small></div>
+      <div class="logo">MeChitrakar<small>mechitrakar.com</small></div>
       <div class="inv-title">Tax Invoice/Bill of Supply/Cash Memo<small>(Triplicate for Supplier)</small></div>
     </div>
 
@@ -364,7 +364,7 @@ export function trackingSlipHtml(order, { trackingNumber = '', carrier = '', sel
     <p class="fine">
       ${isCod ? 'Payment: Cash on delivery — collect ' + money(grandTotal) + '.' : 'Payment: Prepaid.'}
       ${order?.fulfillment_by === 'mechitrakar' ? 'Fulfilled by Mechitrakar.' : 'Seller fulfilled.'}
-      This is a computer generated document. If undeliverable, return to the seller. Support: shop.mechitrakar.com
+      This is a computer generated document. If undeliverable, return to the seller. Support: mechitrakar.com
     </p>
   </section>
 

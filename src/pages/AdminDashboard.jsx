@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, formatDate, inr, titleCase } from '../api.js';
+import { api, assetUrl, formatDate, inr, titleCase } from '../api.js';
 import { Badge, EmptyState, Icon, Spinner, useToast } from '../components/UI.jsx';
 
 // Dates as YYYY-MM-DD in the admin's own time zone.
@@ -182,7 +182,7 @@ export default function AdminDashboard() {
                         <tr key={`${p.product_id}-${p.seller_id}`}>
                           <td>
                             {p.image_url ? (
-                              <img className="thumb" src={p.image_url} alt="" loading="lazy" />
+                              <img className="thumb" src={assetUrl(p.image_url)} alt="" loading="lazy" />
                             ) : (
                               <span className="thumb thumb--empty"><Icon name="box" size={18} /></span>
                             )}

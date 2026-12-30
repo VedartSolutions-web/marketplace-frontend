@@ -56,8 +56,24 @@ export class ApiError extends Error {
 // the file, otherwise the request hits the frontend host and 404s.
 export function assetUrl(url) {
   if (!url) return '';
-  if (/^(https?:|data:|blob:)/i.test(url)) return url;
-  return `${API_BASE}${url.startsWith('/') ? '' : '/'}${url}`;
+  if (/^(data:|blob:)/i.test(url)) return url;
+  if (/^https?:/i.test(url)) {
+    // Older links to our own files ("https://<site>/uploads/..."): use the
+    // /api/uploads address, which reaches the API on every hosting setup.
+    try {
+      const u = new URL(url);
+      if (u.pathname.startsWith('/uploads/')) {
+        u.pathname = `/api${u.pathname}`;
+        return u.toString();
+      }
+    } catch {
+      /* not a valid URL: use it as it is */
+    }
+    return url;
+  }
+  const path = url.startsWith('/') ? url : `/${url}`;
+  // Uploaded files are served by the API under /api/uploads/...
+  return `${API_BASE}${path.startsWith('/uploads/') ? `/api${path}` : path}`;
 }
 
 /**

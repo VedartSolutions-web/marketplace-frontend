@@ -142,7 +142,7 @@ function SellerDashboard() {
               <EmptyState
                 icon="orders"
                 title="No orders yet"
-                text={isAdmin ? 'Orders will appear here once customers check out on shop.mechitrakar.com.' : 'Once a buyer orders your product it will show up here instantly.'}
+                text={isAdmin ? 'Orders will appear here once customers check out on mechitrakar.com.' : 'Once a buyer orders your product it will show up here instantly.'}
               />
             ) : isAdmin ? (
               <div className="table-wrap">

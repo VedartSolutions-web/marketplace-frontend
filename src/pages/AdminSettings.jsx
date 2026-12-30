@@ -210,7 +210,7 @@ export default function AdminSettings() {
           <div className="card__head">
             <div>
               <h3>Marketplace &amp; sales channels</h3>
-              <p>Seller products reach shop.mechitrakar.com through this store connection.</p>
+              <p>Seller products reach mechitrakar.com through this store connection.</p>
             </div>
             {shopify?.configuration?.configured ? (
               <span className="badge badge--active">

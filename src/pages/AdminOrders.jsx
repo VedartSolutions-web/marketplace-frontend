@@ -51,7 +51,7 @@ export default function AdminOrders() {
       <div className="page__head">
         <div>
           <h2>All orders</h2>
-          <p>Orders from shop.mechitrakar.com. Status changes for MeChitrakar-fulfilled orders happen here.</p>
+          <p>Orders from mechitrakar.com. Status changes for MeChitrakar-fulfilled orders happen here.</p>
         </div>
       </div>
 
