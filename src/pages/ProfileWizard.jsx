@@ -12,6 +12,7 @@ const STEPS = [
   { key: 'bank', label: 'Bank details' },
 ];
 
+// The 4th letter of a PAN shows who holds it; it must suit the business type.
 const PAN_HOLDER = {
   Proprietorship: { letters: ['P'], name: 'an individual (4th letter P)' },
   Partnership: { letters: ['F'], name: 'a firm (4th letter F)' },
@@ -19,7 +20,11 @@ const PAN_HOLDER = {
   'Private Limited': { letters: ['C'], name: 'a company (4th letter C)' },
   'Public Limited': { letters: ['C'], name: 'a company (4th letter C)' },
 };
-const PREFILL_FIELDS = ['seller_name', 'seller_phone', 'business_name', 'business_address', 'business_city', 'business_state', 'business_pincode'];
+
+// Filled from the seller's mechitrakar.com customer account, if they have one.
+const PREFILL_FIELDS = [
+  'seller_name', 'seller_phone', 'business_name', 'business_address', 'business_city', 'business_state', 'business_pincode',
+];
 
 const STATES = [
   'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Delhi', 'Goa', 'Gujarat',
@@ -172,6 +177,7 @@ export default function ProfileWizard() {
   const [completionOpen, setCompletionOpen] = useState(false);
   const [kitClaiming, setKitClaiming] = useState(false);
   const [kitClaimed, setKitClaimed] = useState(false);
+  // Fields filled from the seller's mechitrakar.com customer account.
   const [prefilled, setPrefilled] = useState([]);
   // IFSC check: 'idle' | 'checking' | 'verified' | 'error'. `verified` is the code that was checked.
   const [ifsc, setIfsc] = useState({ status: 'idle', message: '', verified: '' });
@@ -196,6 +202,9 @@ export default function ProfileWizard() {
         if (p.bank_ifsc && p.bank_address) {
           setIfsc({ status: 'verified', message: p.bank_name || '', verified: String(p.bank_ifsc).toUpperCase() });
         }
+        // New seller who already shops on mechitrakar.com: fill the empty
+        // contact and address fields from that account. Nothing is saved
+        // until they press Save.
         if (p.status !== 'complete') {
           api('/seller/shopify-prefill')
             .then((d) => {
@@ -411,7 +420,7 @@ export default function ProfileWizard() {
           <h2>{isComplete ? 'Seller profile' : 'Complete your seller profile'}</h2>
           <p>
             {isComplete
-              ? 'Keep your business, pickup and payout details up to date.'
+              ? 'Keep your business, shipping and payout details up to date.'
               : 'Four short steps so we can verify your business and pay you on time.'}
           </p>
         </div>
@@ -436,10 +445,13 @@ export default function ProfileWizard() {
             {prefilled.length && (currentKey === 'business' || currentKey === 'seller') ? (
               <div className="alert alert--info" style={{ marginBottom: 16 }}>
                 <Icon name="checkCircle" size={17} />
-                <p>We found your mechitrakar.com customer account and filled in your name, phone and address from it. Please check them before saving.</p>
+                <p>
+                  We found your mechitrakar.com customer account and filled in your name, phone and address from it.
+                  Please check them before saving.
+                </p>
               </div>
             ) : null}
-            
+
             {currentKey === 'business' ? (
               <div className="form-grid">
                 <Field
@@ -543,7 +555,7 @@ export default function ProfileWizard() {
                 <Field label="Designation" htmlFor="seller_designation" tooltip="Your role in the business, e.g. Owner or Store manager.">
                   <input id="seller_designation" className="input" value={form.seller_designation} onChange={set('seller_designation')} placeholder="Owner" />
                 </Field>
-                <Field label="Mobile number" htmlFor="seller_phone" required error={errors.seller_phone} tooltip="Order alerts and pickup coordination use this number. Keep it reachable on working days.">
+                <Field label="Mobile number" htmlFor="seller_phone" required error={errors.seller_phone} tooltip="Order alerts and courier pickups use this number. Keep it reachable on working days.">
                   <input id="seller_phone" className="input" value={form.seller_phone} onChange={set('seller_phone')} placeholder="9822011234" inputMode="tel" maxLength={13} />
                 </Field>
                 <Field label="Alternate number" htmlFor="seller_alt_phone" error={errors.seller_alt_phone} tooltip="Optional backup number for our logistics partner.">
@@ -560,140 +572,124 @@ export default function ProfileWizard() {
 
             {currentKey === 'shipping' ? (
               <div className="stack">
-                {/* <div className="field">
-                  <div className="field__label-row">
-                    <label>Who ships your orders?</label>
-                    <span className="tip">
-                      <button type="button" className="tip__btn" aria-label="About fulfilment options">
-                        <Icon name="info" size={15} />
-                      </button>
-                      <span className="tip__bubble">
-                        Seller shipping means you pack and dispatch. MeChitrakar shipping means we collect from your
-                        pickup address, pack and deliver — a shipping charge is added to the customer&apos;s order.
-                      </span>
-                    </span>
+                <Field
+                  label="Which courier do you use most?"
+                  htmlFor="shipping_partner"
+                  required
+                  error={errors.shipping_partner}
+                  hint="You can still use a different courier for any order: just pick it when you mark that order as shipped."
+                >
+                  <div className="courier-grid" role="radiogroup" aria-label="Courier">
+                    {partners.map((p) => (
+                      <label key={p.key} className={`courier-tile ${form.shipping_partner === p.key ? 'is-active' : ''}`}>
+                        <input type="radio" name="shipping_partner" value={p.key} checked={form.shipping_partner === p.key} onChange={choosePartner} />
+                        <span className="courier-tile__logo" aria-hidden="true">
+                          {p.key === 'other' ? <Icon name="plus" size={16} /> : p.label.replace(/[^A-Za-z ]/g, '').split(' ').map((w) => w[0]).join('').slice(0, 2)}
+                        </span>
+                        <span className="courier-tile__name">{p.key === 'other' ? 'Other' : p.label}</span>
+                        {p.auto_tracking && p.live_tracking ? <span className="courier-tile__tag">Live tracking</span> : null}
+                      </label>
+                    ))}
                   </div>
-                  <div className="radio-grid">
-                    <label className={`radio-card ${form.shipping_mode === 'seller' ? 'radio-card--active' : ''}`}>
-                      <input type="radio" name="shipping_mode" value="seller" checked={form.shipping_mode === 'seller'} onChange={set('shipping_mode')} />
-                      <span>
-                        <strong>
-                          Seller shipping <span className="radio-card__badge">Default</span>
-                        </strong>
-                        <span className="radio-card__hint">You dispatch. No shipping charge to the buyer from us.</span>
-                      </span>
-                    </label>
-                    <label className={`radio-card ${form.shipping_mode === 'mechitrakar' ? 'radio-card--active' : ''}`}>
-                      <input type="radio" name="shipping_mode" value="mechitrakar" checked={form.shipping_mode === 'mechitrakar'} onChange={set('shipping_mode')} disabled />
-                      <span>
-                        <strong>MeChitrakar shipping</strong>
-                        <span className="radio-card__hint">Comming Soon</span>
-                      </span>
-                    </label>
-                  </div>
-                </div> */}
+                </Field>
 
-                <p className="section-title">Shipping partner</p>
-                <div className="form-grid">
-                  <Field
-                    label="Courier / shipping partner"
-                    htmlFor="shipping_partner"
-                    required
-                    error={errors.shipping_partner}
-                    tooltip="The courier or shipping platform you book your shipments with. Customers track their orders through it on the MeChitrakar Track Order page."
-                  >
-                    <select id="shipping_partner" className="input" value={form.shipping_partner} onChange={choosePartner}>
-                      <option value="">Select shipping partner</option>
-                      {partners.map((p) => (
-                        <option key={p.key} value={p.key}>
-                          {p.label}{p.live_tracking ? ' — live tracking' : ''}
-                        </option>
-                      ))}
-                    </select>
+                {form.shipping_partner === 'other' ? (
+                  <Field label="Courier name" htmlFor="shipping_partner_name" required error={errors.shipping_partner_name}>
+                    <input id="shipping_partner_name" className="input" value={form.shipping_partner_name} onChange={set('shipping_partner_name')} placeholder="e.g. Shree Maruti Courier" maxLength={80} />
                   </Field>
-                  {form.shipping_partner === 'other' ? (
-                    <Field label="Courier name" htmlFor="shipping_partner_name" required error={errors.shipping_partner_name}>
-                      <input id="shipping_partner_name" className="input" value={form.shipping_partner_name} onChange={set('shipping_partner_name')} placeholder="e.g. Shree Maruti Courier" maxLength={80} />
+                ) : null}
+
+                <div className="ship-how">
+                  <p className="ship-how__title">How shipping works</p>
+                  <ol>
+                    <li>
+                      <span>1</span>
+                      <div>
+                        <strong>Book the parcel</strong>
+                        <small>
+                          Book with {selectedPartner && selectedPartner.key !== 'other' ? selectedPartner.label : 'your courier'} the way you
+                          already do, from your business address{form.business_city ? ` in ${form.business_city}` : ''}.
+                        </small>
+                      </div>
+                    </li>
+                    <li>
+                      <span>2</span>
+                      <div>
+                        <strong>Add the tracking number</strong>
+                        <small>In Orders, set the order to “Shipped” and type the AWB / tracking number from the courier receipt.</small>
+                      </div>
+                    </li>
+                    <li>
+                      <span>3</span>
+                      <div>
+                        <strong>{selectedPartner?.auto_tracking ? 'We keep the customer updated' : 'Update the status'}</strong>
+                        <small>
+                          {selectedPartner?.auto_tracking
+                            ? 'Customers see live courier updates, and the order is marked delivered automatically.'
+                            : `When the courier delivers it, set the order to “Delivered”. Customers see each update, with the tracking number and a link to ${
+                                selectedPartner && selectedPartner.key !== 'other' ? selectedPartner.label : 'the courier'
+                              }'s tracking page.`}
+                        </small>
+                      </div>
+                    </li>
+                  </ol>
+                  <p className="ship-how__note">
+                    <Icon name="checkCircle" size={14} /> No courier login or password needed.
+                  </p>
+                </div>
+
+                {selectedPartner && selectedPartner.live_tracking && !selectedPartner.auto_tracking && selectedPartner.credentials?.length ? (
+                  <details className="ship-advanced" open={Boolean(savedCourier)}>
+                    <summary>Optional: connect your {selectedPartner.label} account for live tracking</summary>
+                    <p className="tiny muted">
+                      Only if you are comfortable with it. {selectedPartner.key === 'shiprocket'
+                        ? 'In Shiprocket open Settings → API → Configure, create an “API user”, and enter that user here. Do not use your normal Shiprocket login.'
+                        : 'Ask your Delhivery account manager for your “API token” and paste it here.'}{' '}
+                      It is stored encrypted and only used to read tracking updates.
+                    </p>
+                    <div className="form-grid">
+                  {selectedPartner.credentials.includes('email') ? (
+                    <Field label="API user email" htmlFor="shipping_api_email" error={errors.shipping_api_email} tooltip="The email of the API user you created in Shiprocket.">
+                      <input id="shipping_api_email" className="input" type="email" autoComplete="off" value={form.shipping_api_email} onChange={set('shipping_api_email')} placeholder="api@yourbusiness.in" />
                     </Field>
                   ) : null}
-
-                  {selectedPartner && !selectedPartner.live_tracking ? (
+                  <Field
+                    label={selectedPartner.key === 'shiprocket' ? 'API user password' : 'API token'}
+                    htmlFor="shipping_api_secret"
+                    error={errors.shipping_api_secret}
+                    tooltip="Stored encrypted and only used to fetch tracking updates. It is never shown again, even to you."
+                  >
+                    <input
+                      id="shipping_api_secret"
+                      className="input"
+                      type="password"
+                      autoComplete="new-password"
+                      value={form.shipping_api_secret}
+                      onChange={set('shipping_api_secret')}
+                      placeholder={savedCourier ? 'Saved — leave blank to keep it' : selectedPartner.key === 'shiprocket' ? 'API user password' : 'Paste your API token'}
+                    />
+                  </Field>
+                  {savedCourier ? (
                     <div className="field field--full">
-                      <div className="alert alert--info">
-                        <Icon name="info" size={17} />
-                        <p>
-                          When you mark an order as shipped, enter its AWB / tracking number. Customers will see it on the
-                          Track Order page with a link to {selectedPartner.key === 'other' ? 'your courier' : selectedPartner.label}&apos;s
-                          tracking site.
-                        </p>
+                      <div className="row-between">
+                        {profile?.shipping_api_verified_at ? (
+                          <p className="tiny" style={{ color: 'var(--ok)', display: 'flex', gap: 5, alignItems: 'center' }}>
+                            <Icon name="checkCircle" size={14} /> Connected — live tracking is on.
+                          </p>
+                        ) : (
+                          <p className="tiny" style={{ color: 'var(--warn)', display: 'flex', gap: 5, alignItems: 'center' }}>
+                            <Icon name="alert" size={14} /> {profile?.shipping_api_error || 'Not checked yet.'}
+                          </p>
+                        )}
+                        <button type="button" className="btn btn--outline btn--sm" onClick={testCourier} disabled={courierTesting}>
+                          {courierTesting ? 'Checking…' : 'Test connection'}
+                        </button>
                       </div>
                     </div>
                   ) : null}
-
-                  {selectedPartner?.live_tracking ? (
-                    <>
-                      <div className="field field--full">
-                        <div className="alert alert--info">
-                          <Icon name="truck" size={17} />
-                          <p>
-                            Optional, but recommended: connect your {selectedPartner.label} account so customers see live
-                            tracking updates for every shipment.{' '}
-                            {selectedPartner.key === 'shiprocket'
-                              ? 'In Shiprocket go to Settings → API → Configure → Create an API User, and enter that user here (not your normal Shiprocket login).'
-                              : 'Use the API token from your Delhivery account (ask your Delhivery account manager if you cannot find it).'}
-                          </p>
-                        </div>
-                      </div>
-                      {selectedPartner.credentials.includes('email') ? (
-                        <Field label="API user email" htmlFor="shipping_api_email" error={errors.shipping_api_email} tooltip="The email of the API user you created in Shiprocket.">
-                          <input id="shipping_api_email" className="input" type="email" autoComplete="off" value={form.shipping_api_email} onChange={set('shipping_api_email')} placeholder="api@yourbusiness.in" />
-                        </Field>
-                      ) : null}
-                      <Field
-                        label={selectedPartner.key === 'shiprocket' ? 'API user password' : 'API token'}
-                        htmlFor="shipping_api_secret"
-                        error={errors.shipping_api_secret}
-                        tooltip="Stored encrypted and only used to fetch tracking updates. It is never shown again, even to you."
-                      >
-                        <input
-                          id="shipping_api_secret"
-                          className="input"
-                          type="password"
-                          autoComplete="new-password"
-                          value={form.shipping_api_secret}
-                          onChange={set('shipping_api_secret')}
-                          placeholder={savedCourier ? 'Saved — leave blank to keep it' : selectedPartner.key === 'shiprocket' ? 'API user password' : 'Paste your API token'}
-                        />
-                      </Field>
-                      {savedCourier ? (
-                        <div className="field field--full">
-                          <div className="row-between">
-                            {profile?.shipping_api_verified_at ? (
-                              <p className="tiny" style={{ color: 'var(--ok)', display: 'flex', gap: 5, alignItems: 'center' }}>
-                                <Icon name="checkCircle" size={14} /> Connected — live tracking is on.
-                              </p>
-                            ) : (
-                              <p className="tiny" style={{ color: 'var(--warn)', display: 'flex', gap: 5, alignItems: 'center' }}>
-                                <Icon name="alert" size={14} /> {profile?.shipping_api_error || 'Not checked yet.'}
-                              </p>
-                            )}
-                            <button type="button" className="btn btn--outline btn--sm" onClick={testCourier} disabled={courierTesting}>
-                              {courierTesting ? 'Checking…' : 'Test connection'}
-                            </button>
-                          </div>
-                        </div>
-                      ) : null}
-                    </>
-                  ) : null}
-                </div>
-
-                <div className="alert alert--info">
-                  <Icon name="truck" size={17} />
-                  <p>
-                    You pack and ship your own orders from your registered business address
-                    {form.business_city ? ` in ${form.business_city}` : ''}. We use it for courier pickups and your packing kit.
-                  </p>
-                </div>
+                    </div>
+                  </details>
+                ) : null}
               </div>
             ) : null}
 
@@ -820,7 +816,7 @@ export default function ProfileWizard() {
           </ul>
           {kitClaimed ? (
             <div className="kit__done">
-              <Icon name="checkCircle" size={17} /> Packing kit requested — we will ship it to your pickup address.
+              <Icon name="checkCircle" size={17} /> Packing kit requested — we will ship it to your business address.
             </div>
           ) : null}
         </div>
@@ -832,6 +828,6 @@ export default function ProfileWizard() {
 const STEP_SUBTITLES = {
   business: 'Tell us who you are as a business. These details appear on your tax invoices.',
   seller: 'How our team and your buyers can reach you.',
-  shipping: 'Choose how orders leave your store and where couriers should collect them.',
+  shipping: 'Pick your usual courier. You ship each order yourself and add its tracking number.',
   bank: 'Where should we send your earnings?',
 };
