@@ -633,9 +633,6 @@ export default function ProfileWizard() {
                       </div>
                     </li>
                   </ol>
-                  <p className="ship-how__note">
-                    <Icon name="checkCircle" size={14} /> No courier login or password needed.
-                  </p>
                 </div>
 
                 {selectedPartner && selectedPartner.live_tracking && !selectedPartner.auto_tracking && selectedPartner.credentials?.length ? (
