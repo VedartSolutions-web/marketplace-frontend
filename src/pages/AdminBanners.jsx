@@ -118,11 +118,7 @@ export default function AdminBanners() {
                     <dt>Shows on</dt>
                     <dd>{b.placement === 'collection' ? `Collection: ${b.collection_title || b.collection_handle}` : 'Seller store page'}</dd>
                   </div>
-                  <div>
-                    <dt>Dates</dt>
-                    <dd>{b.starts_at ? formatDate(b.starts_at) : 'When approved'} → {b.ends_at ? formatDate(b.ends_at) : 'no end'}</dd>
-                  </div>
-                  <div><dt>Link</dt><dd className="mono small">{b.link_url || '—'}</dd></div>
+                 
                   {b.mobile_image_url ? (
                     <div><dt>Mobile image</dt><dd><a href={b.mobile_image_url} target="_blank" rel="noreferrer" className="link-btn">View</a></dd></div>
                   ) : null}

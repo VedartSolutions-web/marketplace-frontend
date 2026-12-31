@@ -8,9 +8,18 @@ import DocumentUpload from '../components/DocumentUpload.jsx';
 const STEPS = [
   { key: 'business', label: 'Business info' },
   { key: 'seller', label: 'Contact person info' },
-  { key: 'shipping', label: 'Shipping & pickup' },
+  { key: 'shipping', label: 'Shipping partner' },
   { key: 'bank', label: 'Bank details' },
 ];
+
+const PAN_HOLDER = {
+  Proprietorship: { letters: ['P'], name: 'an individual (4th letter P)' },
+  Partnership: { letters: ['F'], name: 'a firm (4th letter F)' },
+  LLP: { letters: ['F'], name: 'a firm or LLP (4th letter F)' },
+  'Private Limited': { letters: ['C'], name: 'a company (4th letter C)' },
+  'Public Limited': { letters: ['C'], name: 'a company (4th letter C)' },
+};
+const PREFILL_FIELDS = ['seller_name', 'seller_phone', 'business_name', 'business_address', 'business_city', 'business_state', 'business_pincode'];
 
 const STATES = [
   'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Delhi', 'Goa', 'Gujarat',
@@ -34,7 +43,6 @@ const STEP_FIELDS = {
   business: ['business_name', 'business_type', 'gstin', 'pan', 'business_address', 'business_city', 'business_state', 'business_pincode'],
   seller: ['seller_name', 'seller_phone', 'seller_alt_phone', 'seller_designation'],
   shipping: [
-    'shipping_mode', 'pickup_contact_name', 'pickup_address', 'pickup_city', 'pickup_state', 'pickup_pincode', 'pickup_phone',
     'shipping_partner', 'shipping_partner_name', 'shipping_api_email', 'shipping_api_secret',
   ],
   bank: ['bank_account_name', 'bank_account_number', 'bank_ifsc', 'bank_name', 'bank_address', 'bank_upi'],
@@ -43,7 +51,7 @@ const STEP_FIELDS = {
 const REQUIRED = {
   business: ['business_name', 'business_type', 'pan', 'business_address', 'business_city', 'business_state', 'business_pincode'],
   seller: ['seller_name', 'seller_phone'],
-  shipping: ['pickup_address', 'pickup_city', 'pickup_state', 'pickup_pincode', 'pickup_phone', 'shipping_partner'],
+  shipping: ['shipping_partner'],
   bank: ['bank_account_name', 'bank_account_number', 'bank_ifsc'],
 };
 
@@ -106,8 +114,14 @@ function validateStep(stepKey, form, profile) {
     if (form.gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(form.gstin.toUpperCase())) {
       errors.gstin = 'GSTIN must be 15 characters, e.g. 27ABCDE1234F1Z5.';
     }
-    if (form.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(form.pan.toUpperCase())) {
-      errors.pan = 'PAN must be 10 characters, e.g. ABCDE1234F.';
+    const pan = form.pan.trim().toUpperCase();
+    if (pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)) {
+      errors.pan = 'PAN must be 10 characters: 5 letters, 4 numbers, 1 letter, e.g. ABCDE1234F.';
+    } else if (pan && PAN_HOLDER[form.business_type] && !PAN_HOLDER[form.business_type].letters.includes(pan[3])) {
+      errors.pan = `For a ${form.business_type}, use the PAN of ${PAN_HOLDER[form.business_type].name}. This PAN's 4th letter is ${pan[3]}.`;
+    }
+    if (!errors.pan && !errors.gstin && pan && form.gstin && form.gstin.toUpperCase().slice(2, 12) !== pan) {
+      errors.gstin = 'Your GSTIN must contain your PAN (characters 3 to 12). Check both numbers.';
     }
     if (form.business_pincode && !/^[1-9][0-9]{5}$/.test(form.business_pincode)) {
       errors.business_pincode = 'Enter a valid 6 digit PIN code.';
@@ -118,13 +132,9 @@ function validateStep(stepKey, form, profile) {
       errors.gst_document = 'You entered a GSTIN, so upload your GST certificate too.';
     }
   }
-  if (stepKey === 'seller' || stepKey === 'shipping') {
-    const phoneKey = stepKey === 'seller' ? 'seller_phone' : 'pickup_phone';
-    if (form[phoneKey] && !/^(\+?91)?[6-9][0-9]{9}$/.test(form[phoneKey].replace(/[\s-]/g, ''))) {
-      errors[phoneKey] = 'Enter a valid 10 digit Indian mobile number.';
-    }
-    if (stepKey === 'shipping' && form.pickup_pincode && !/^[1-9][0-9]{5}$/.test(form.pickup_pincode)) {
-      errors.pickup_pincode = 'Enter a valid 6 digit PIN code.';
+  if (stepKey === 'seller') {
+    if (form.seller_phone && !/^(\+?91)?[6-9][0-9]{9}$/.test(form.seller_phone.replace(/[\s-]/g, ''))) {
+      errors.seller_phone = 'Enter a valid 10 digit Indian mobile number.';
     }
   }
   if (stepKey === 'shipping') {
@@ -162,7 +172,7 @@ export default function ProfileWizard() {
   const [completionOpen, setCompletionOpen] = useState(false);
   const [kitClaiming, setKitClaiming] = useState(false);
   const [kitClaimed, setKitClaimed] = useState(false);
-  const [sameAsBusiness, setSameAsBusiness] = useState(false);
+  const [prefilled, setPrefilled] = useState([]);
   // IFSC check: 'idle' | 'checking' | 'verified' | 'error'. `verified` is the code that was checked.
   const [ifsc, setIfsc] = useState({ status: 'idle', message: '', verified: '' });
   const [partners, setPartners] = useState([]);
@@ -186,9 +196,26 @@ export default function ProfileWizard() {
         if (p.bank_ifsc && p.bank_address) {
           setIfsc({ status: 'verified', message: p.bank_name || '', verified: String(p.bank_ifsc).toUpperCase() });
         }
-        setSameAsBusiness(
-          Boolean(p.pickup_address) && p.pickup_address === p.business_address && p.pickup_city === p.business_city,
-        );
+        if (p.status !== 'complete') {
+          api('/seller/shopify-prefill')
+            .then((d) => {
+              if (cancelled || !d?.found) return;
+              const filled = [];
+              setForm((f) => {
+                const updated = { ...f };
+                for (const key of PREFILL_FIELDS) {
+                  const value = String(d[key] || '').trim();
+                  if (!value || String(f[key] || '').trim()) continue;
+                  if (key === 'business_state' && !STATES.includes(value)) continue;
+                  updated[key] = value;
+                  filled.push(key);
+                }
+                return updated;
+              });
+              setPrefilled(filled);
+            })
+            .catch(() => {});
+        }
       })
       .catch((err) => toast.error(err.message))
       .finally(() => !cancelled && setLoading(false));
@@ -263,19 +290,6 @@ export default function ProfileWizard() {
         : { shipping_api_email: profile?.shipping_api_email || '' }),
     }));
     setErrors((prev) => ({ ...prev, shipping_partner: undefined, shipping_api_email: undefined }));
-  };
-
-  const applyBusinessToPickup = () => {
-
-    setForm((f) => ({
-      ...f,
-      pickup_contact_name: f.seller_name,
-      pickup_address: f.business_address,
-      pickup_city: f.business_city,
-      pickup_state: f.business_state,
-      pickup_pincode: f.business_pincode,
-      pickup_phone: f.seller_phone,
-    }));
   };
 
   const persist = async (complete) => {
@@ -419,6 +433,13 @@ export default function ProfileWizard() {
             <h3 className="wizard__step-title">{STEPS[step].label}</h3>
             <p className="wizard__step-sub">{STEP_SUBTITLES[currentKey]}</p>
 
+            {prefilled.length && (currentKey === 'business' || currentKey === 'seller') ? (
+              <div className="alert alert--info" style={{ marginBottom: 16 }}>
+                <Icon name="checkCircle" size={17} />
+                <p>We found your mechitrakar.com customer account and filled in your name, phone and address from it. Please check them before saving.</p>
+              </div>
+            ) : null}
+            
             {currentKey === 'business' ? (
               <div className="form-grid">
                 <Field
@@ -539,7 +560,7 @@ export default function ProfileWizard() {
 
             {currentKey === 'shipping' ? (
               <div className="stack">
-                <div className="field">
+                {/* <div className="field">
                   <div className="field__label-row">
                     <label>Who ships your orders?</label>
                     <span className="tip">
@@ -566,12 +587,11 @@ export default function ProfileWizard() {
                       <input type="radio" name="shipping_mode" value="mechitrakar" checked={form.shipping_mode === 'mechitrakar'} onChange={set('shipping_mode')} disabled />
                       <span>
                         <strong>MeChitrakar shipping</strong>
-                        {/* <span className="radio-card__hint">We pick up and ship. Shipping charges apply on orders.</span> */}
                         <span className="radio-card__hint">Comming Soon</span>
                       </span>
                     </label>
                   </div>
-                </div>
+                </div> */}
 
                 <p className="section-title">Shipping partner</p>
                 <div className="form-grid">
@@ -667,43 +687,12 @@ export default function ProfileWizard() {
                   ) : null}
                 </div>
 
-                <div className="row-between">
-                  <p className="section-title">Pickup address</p>
-                  <label className="check-row">
-                    <input
-                      type="checkbox"
-                      checked={sameAsBusiness}
-                      onChange={(e) => {
-                        setSameAsBusiness(e.target.checked);
-                        if (e.target.checked) applyBusinessToPickup();
-                      }}
-                    />
-                    <span>Same as registered business address</span>
-                  </label>
-                </div>
-
-                <div className="form-grid">
-                  <Field label="Pickup contact name" htmlFor="pickup_contact_name" tooltip="The person at the pickup location our courier should ask for.">
-                    <input id="pickup_contact_name" className="input" value={form.pickup_contact_name} onChange={set('pickup_contact_name')} placeholder="Ravi Sharma" />
-                  </Field>
-                  <Field label="Pickup phone" htmlFor="pickup_phone" required error={errors.pickup_phone} tooltip="Couriers call this number when they arrive for pickup.">
-                    <input id="pickup_phone" className="input" value={form.pickup_phone} onChange={set('pickup_phone')} placeholder="9822011234" inputMode="tel" maxLength={13} />
-                  </Field>
-                  <Field label="Pickup address" htmlFor="pickup_address" required error={errors.pickup_address} tooltip="Where stock physically lives. Couriers collect from here, so include a landmark." className="field--full">
-                    <textarea id="pickup_address" className="input" value={form.pickup_address} onChange={set('pickup_address')} placeholder="Shop 4, Bhosari Industrial Estate" />
-                  </Field>
-                  <Field label="City" htmlFor="pickup_city" required error={errors.pickup_city}>
-                    <input id="pickup_city" className="input" value={form.pickup_city} onChange={set('pickup_city')} placeholder="Pune" />
-                  </Field>
-                  <Field label="State" htmlFor="pickup_state" required error={errors.pickup_state}>
-                    <select id="pickup_state" className="input" value={form.pickup_state} onChange={set('pickup_state')}>
-                      <option value="">Select state</option>
-                      {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
-                    </select>
-                  </Field>
-                  <Field label="PIN code" htmlFor="pickup_pincode" required error={errors.pickup_pincode}>
-                    <input id="pickup_pincode" className="input" value={form.pickup_pincode} onChange={set('pickup_pincode')} placeholder="411026" maxLength={6} inputMode="numeric" />
-                  </Field>
+                <div className="alert alert--info">
+                  <Icon name="truck" size={17} />
+                  <p>
+                    You pack and ship your own orders from your registered business address
+                    {form.business_city ? ` in ${form.business_city}` : ''}. We use it for courier pickups and your packing kit.
+                  </p>
                 </div>
               </div>
             ) : null}

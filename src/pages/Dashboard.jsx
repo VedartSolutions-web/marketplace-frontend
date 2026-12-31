@@ -15,11 +15,7 @@ const STEP_CHECKS = [
     fields: ['business_name', 'business_type', 'pan', 'business_address', 'business_city', 'business_state', 'business_pincode'],
   },
   { key: 'seller', label: 'Seller contact details', fields: ['seller_name', 'seller_phone'] },
-  {
-    key: 'shipping',
-    label: 'Shipping & pickup address',
-    fields: ['pickup_address', 'pickup_city', 'pickup_state', 'pickup_pincode', 'pickup_phone', 'shipping_partner'],
-  },
+  { key: 'shipping', label: 'Shipping partner', fields: ['shipping_partner'] },
   { key: 'bank', label: 'Bank details for payouts', fields: ['bank_account_name', 'bank_account_number', 'bank_ifsc'] },
 ];
 

@@ -148,21 +148,13 @@ export default function SellerSettings() {
 
           <div className="card">
             <div className="card__head">
-              <h3>Shipping &amp; pickup</h3>
+              <h3>Shipping</h3>
             </div>
             <div className="card__body">
               <dl className="detail-list">
-                <Row label="Fulfilment">
-                  {p?.shipping_mode === 'mechitrakar' ? 'MeChitrakar picks up & ships' : 'Seller ships (default)'}
-                </Row>
-                <Row label="Shipping partner">{partner || 'Not set'}</Row>
-                {p?.shipping_partner ? <Row label="Order tracking">{tracking}</Row> : null}
-                {p?.shipping_api_email ? <Row label="Partner login">{p.shipping_api_email}</Row> : null}
-                <Row label="Pickup contact">
-                  {p?.pickup_contact_name || p?.seller_name || '—'} · {p?.pickup_phone || p?.seller_phone || '—'}
-                </Row>
-                <Row label="Pickup address" wide>
-                  {join(p?.pickup_address, p?.pickup_city, p?.pickup_state, p?.pickup_pincode)}
+                <Row label="Fulfilment">You pack and ship your orders</Row>
+                <Row label="Ships from" wide>
+                  {join(p?.business_address, p?.business_city, p?.business_state, p?.business_pincode)}
                 </Row>
                 <Row label="Packing kit">
                   {p?.packing_kit_requested

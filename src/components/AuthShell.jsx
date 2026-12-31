@@ -43,7 +43,7 @@ export default function AuthShell({ children }) {
           </ul>
         </div>
 
-        <p className="auth__meta">© {new Date().getFullYear()} MeChitrakar · shop.mechitrakar.com</p>
+        <p className="auth__meta">© {new Date().getFullYear()} MeChitrakar · mechitrakar.com</p>
       </section>
 
       <section className="auth__panel">{children}</section>

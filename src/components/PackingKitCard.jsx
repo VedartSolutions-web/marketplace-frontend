@@ -199,7 +199,7 @@ export default function PackingKitCard({ compact = false }) {
         open={confirming}
         onClose={() => setConfirming(false)}
         title="Claim your free packing kit"
-        subtitle="One free kit per seller. We send it to your pickup address."
+        subtitle="One free kit per seller. We send it to your business address."
         size="sm"
         footer={
           <>
@@ -222,9 +222,9 @@ export default function PackingKitCard({ compact = false }) {
           <div>
             <dt>Ship to</dt>
             <dd>
-              {address(shipTo) || 'No pickup address yet'}
+              {address(shipTo) || 'No business address yet'}
               <div className="tiny muted">
-                Wrong address? Change your pickup address in <Link to="/profile">your profile</Link> first.
+                Wrong address? Change your business address in <Link to="/profile">your profile</Link> first.
               </div>
             </dd>
           </div>
@@ -246,7 +246,7 @@ export default function PackingKitCard({ compact = false }) {
           </>
         }
       >
-        <Field label="What do you need?" htmlFor="refill_note" hint={`Sent to ${address(shipTo) || 'your pickup address'}.`}>
+        <Field label="What do you need?" htmlFor="refill_note" hint={`Sent to ${address(shipTo) || 'your business address'}.`}>
           <textarea
             id="refill_note"
             className="input"

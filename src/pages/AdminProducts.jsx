@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
+import { formatMetafield, metafieldLabel } from '../lib/metafieldDisplay.js';
 import { api, assetUrl, formatDate, inr } from '../api.js';
 import { Badge, EmptyState, Field, Icon, Modal, Spinner, useToast } from '../components/UI.jsx';
 
@@ -99,6 +100,7 @@ export default function AdminProducts() {
   const toast = useToast();
   const [data, setData] = useState({ products: [], sellers: [] });
   const [connection, setConnection] = useState(null);
+  const [mfNames, setMfNames] = useState(null);
   const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState({ search: '', seller: 'all', shopify: 'all' });
   const [detail, setDetail] = useState(null);
@@ -168,6 +170,13 @@ export default function AdminProducts() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.search, filters.seller, filters.shopify]);
+
+  useEffect(() => {
+    if (!detail || mfNames) return;
+    api('/admin/shopify/metafield-definitions')
+      .then((d) => setMfNames(Object.fromEntries((d.definitions || []).map((x) => [x.key, x.name]))))
+      .catch(() => setMfNames({}));
+  }, [detail, mfNames]);
 
   const configured = Boolean(connection?.configuration?.configured);
   const products = data.products || [];
@@ -493,6 +502,7 @@ export default function AdminProducts() {
       <Modal
         open={Boolean(detail)}
         onClose={() => setDetail(null)}
+        size="lg"
         title={detail?.title || 'Product details'}
         subtitle={detail ? `Sold by ${detail.seller_name || 'a seller'}${detail.__variants?.length > 1 ? ` · ${detail.__variants.length} variants` : ` · SKU ${detail.sku}`}` : ''}
         footer={
@@ -521,151 +531,13 @@ export default function AdminProducts() {
         }
       >
         {detail ? (
-          <div className="stack">
-            {(detail.images || []).length ? (
-              <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                {detail.images.map((url, index) => (
-                  <img
-                    key={url}
-                    src={assetUrl(url)}
-                    alt={`Product image ${index + 1}`}
-                    style={{ width: 88, height: 88, objectFit: 'cover', borderRadius: 8 }}
-                  />
-                ))}
-              </div>
-            ) : (
-              <p className="small muted">This product has no images yet.</p>
-            )}
-
-            {detail.__variants?.length > 1 ? (
-              <div>
-                <div className="tiny muted" style={{ marginBottom: 4 }}>
-                  {detail.__variants.length} variants ({(detail.option_names || []).join(' / ')})
-                </div>
-                <div className="table-wrap">
-                  <table className="table">
-                    <thead>
-                      <tr><th>Variant</th><th>SKU</th><th className="table__num">Price</th><th className="table__num">Stock</th><th>Status</th></tr>
-                    </thead>
-                    <tbody>
-                      {detail.__variants.map((v) => (
-                        <tr key={v.id}>
-                          <td>{v.variant_label || v.title}</td>
-                          <td>{v.sku}</td>
-                          <td className="table__num">{inr(v.price)}</td>
-                          <td className="table__num">{v.stock}</td>
-                          <td><Badge status={v.status} /></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ) : null}
-
-            {(detail.metafields || []).length ? (
-              <div>
-                <div className="tiny muted" style={{ marginBottom: 4 }}>Metafields</div>
-                <div className="form-grid">
-                  {detail.metafields.map((m) => (
-                    <div key={`${m.namespace}.${m.key}`}>
-                      <div className="tiny muted">{m.namespace}.{m.key}</div>
-                      <strong style={{ overflowWrap: 'anywhere' }}>
-                        {String(m.value).length > 60 ? `${String(m.value).slice(0, 60)}…` : String(m.value)}
-                      </strong>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            <div className="form-grid">
-              <div>
-                <div className="tiny muted">Category</div>
-                <strong>{detail.category_name || '—'}</strong>
-              </div>
-              <div>
-                <div className="tiny muted">Brand / vendor</div>
-                <strong>{detail.vendor || '—'}</strong>
-              </div>
-              <div>
-                <div className="tiny muted">Price</div>
-                <strong>
-                  {detail.__variants?.length > 1
-                    ? (() => {
-                        const p = detail.__variants.map((v) => Number(v.price));
-                        return Math.min(...p) === Math.max(...p) ? inr(p[0]) : `${inr(Math.min(...p))} – ${inr(Math.max(...p))}`;
-                      })()
-                    : inr(detail.price)}
-                </strong>
-              </div>
-              <div>
-                <div className="tiny muted">Compare at</div>
-                <strong>{detail.__variants?.length > 1 ? 'Per variant' : detail.compare_at_price ? inr(detail.compare_at_price) : '—'}</strong>
-              </div>
-              <div>
-                <div className="tiny muted">Stock</div>
-                <strong>{detail.__variants?.length > 1 ? detail.__variants.reduce((sum, v) => sum + Number(v.stock || 0), 0) : detail.stock}</strong>
-              </div>
-              <div>
-                <div className="tiny muted">GST</div>
-                <strong>{detail.gst_rate}%</strong>
-              </div>
-              <div>
-                <div className="tiny muted">Seller</div>
-                <strong>{detail.seller_name || '—'}</strong>
-                <div className="tiny muted">{detail.seller_email}</div>
-              </div>
-              <div>
-                <div className="tiny muted">Listing status</div>
-                <Badge status={detail.status} />
-                <ReviewBadge items={detail.__variants || [detail]} />
-              </div>
-            </div>
-
-            {detail.description ? (
-              <div>
-                <div className="tiny muted">Description</div>
-                <p className="small">{detail.description}</p>
-              </div>
-            ) : null}
-
-            <div className="alert alert--info">
-              <Icon name="spark" size={17} />
-              {detail.shopify_product_id ? (
-                <p>
-                  {detail.shopify_published_at
-                    ? `Live on ${connection?.connection?.sales_channel || 'the sales channel'} since ${formatDate(detail.shopify_published_at)}.`
-                    : `In the Marketplace admin, not published to ${connection?.connection?.sales_channel || 'a sales channel'} yet — press ${publishLabel(detail)} to make it live.`}
-                  {' '}Synced {detail.shopify_synced_at ? formatDate(detail.shopify_synced_at) : 'recently'}.
-                  {connection?.configuration?.shop_domain ? (
-                    <>
-                      {' '}
-                      <a
-                        href={`https://${connection.configuration.shop_domain}/admin/products/${String(
-                          detail.shopify_product_id,
-                        )
-                          .split('/')
-                          .pop()}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Open in Marketplace
-                      </a>
-                    </>
-                  ) : null}
-                  {detail.shopify_last_error ? (
-                    <span className="tiny"> Last error: {detail.shopify_last_error}</span>
-                  ) : null}
-                </p>
-              ) : (
-                <p>
-                  Not on Marketplace yet. Publishing creates the product, its variants and gallery, then publishes it to{' '}
-                  <strong>{connection?.connection?.sales_channel || 'Online Store'}</strong>.
-                </p>
-              )}
-            </div>
-          </div>
+          <ProductDetail
+            detail={detail}
+            names={mfNames}
+            channel={connection?.connection?.sales_channel || 'Online Store'}
+            shopDomain={connection?.configuration?.shop_domain}
+            publishText={publishLabel(detail)}
+          />
         ) : null}
       </Modal>
 
@@ -725,6 +597,140 @@ export default function AdminProducts() {
           ) : null}
         </div>
       </Modal>
+    </div>
+  );
+}
+
+
+function overallStatus(items) {
+  const rejected = items.find((i) => i.rejected_at);
+  if (rejected) return { badge: 'rejected', label: 'Rejected', note: rejected.rejection_reason };
+  if (items.some((i) => i.shopify_published_at)) return { badge: 'complete', label: 'Live on store' };
+  if (items.every((i) => i.status === 'draft')) return { badge: 'draft', label: 'Draft' };
+  return { badge: 'in_review', label: 'Waiting for review' };
+}
+
+function MetafieldValue({ m }) {
+  const f = formatMetafield(m);
+  if (!f.text) return <span className="muted">—</span>;
+  if (f.kind === 'tags') return <span className="pd-tags">{f.items.map((t, i) => <span key={`${t}-${i}`}>{t}</span>)}</span>;
+  if (f.kind === 'url') return <a href={f.text} target="_blank" rel="noreferrer" className="pd-link">{f.text}</a>;
+  if (f.kind === 'color') return <span className="pd-color"><i style={{ background: f.text }} /> {f.text}</span>;
+  return <span className={f.kind === 'long' ? 'pd-long' : ''}>{f.text}</span>;
+}
+
+function ProductDetail({ detail, names, channel, shopDomain, publishText }) {
+  const [active, setActive] = useState(0);
+  useEffect(() => setActive(0), [detail.id]);
+  const images = detail.images || [];
+  const variants = detail.__variants?.length > 1 ? detail.__variants : null;
+  const status = overallStatus(detail.__variants || [detail]);
+  const prices = variants ? variants.map((v) => Number(v.price)) : [Number(detail.price)];
+  const priceText = Math.min(...prices) === Math.max(...prices) ? inr(prices[0]) : `${inr(Math.min(...prices))} – ${inr(Math.max(...prices))}`;
+  const stock = variants ? variants.reduce((sum, v) => sum + Number(v.stock || 0), 0) : detail.stock;
+  const compareAt = !variants && Number(detail.compare_at_price) > Number(detail.price) ? Number(detail.compare_at_price) : null;
+  const metafields = (detail.metafields || []).filter((m) => String(m.value ?? '').trim() !== '');
+  const shopifyNumber = detail.shopify_product_id ? String(detail.shopify_product_id).split('/').pop() : null;
+
+  return (
+    <div className="pd">
+      <div className="pd__top">
+        <div>
+          <div className="pd__main">
+            {images.length ? (
+              <img src={assetUrl(images[active] || images[0])} alt={`${detail.title} – image ${active + 1}`} />
+            ) : (
+              <div className="pd__noimg"><Icon name="image" size={28} /><span>No images yet</span></div>
+            )}
+          </div>
+          {images.length > 1 ? (
+            <div className="pd__thumbs">
+              {images.map((url, i) => (
+                <button key={url} type="button" className={i === active ? 'is-active' : ''} onClick={() => setActive(i)} aria-label={`Show image ${i + 1}`}>
+                  <img src={assetUrl(url)} alt="" />
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        <div>
+          <div className="pd__status">
+            <Badge status={status.badge}>{status.label}</Badge>
+            {detail.category_name ? <span className="pd__chip">{detail.category_name}</span> : null}
+          </div>
+          {status.note ? <p className="pd__reject">Reason: {status.note}</p> : null}
+          <div className="pd__price">
+            <strong>{priceText}</strong>
+            {compareAt ? <s>{inr(compareAt)}</s> : null}
+            {compareAt ? <span className="pd__save">{Math.round((1 - Number(detail.price) / compareAt) * 100)}% off</span> : null}
+          </div>
+          <p className="tiny muted" style={{ margin: 0 }}>GST {detail.gst_rate}%{variants ? ' · prices differ by variant' : ''}</p>
+          <dl className="pd__facts">
+            <div><dt>Stock</dt><dd className={Number(stock) <= 0 ? 'is-bad' : ''}>{Number(stock) <= 0 ? 'Out of stock' : `${stock} in stock`}</dd></div>
+            <div><dt>{variants ? 'Variants' : 'SKU'}</dt><dd>{variants ? `${variants.length} (${(detail.option_names || []).join(' / ')})` : detail.sku || '—'}</dd></div>
+            <div><dt>Brand</dt><dd>{detail.vendor || '—'}</dd></div>
+            <div><dt>HSN</dt><dd>{detail.hsn_code || '—'}</dd></div>
+          </dl>
+          <div className="pd__seller">
+            <span className="pd__avatar">{(detail.seller_name || '?').slice(0, 1).toUpperCase()}</span>
+            <div><strong>{detail.seller_name || 'Seller'}</strong><small>{detail.seller_email}</small></div>
+          </div>
+        </div>
+      </div>
+
+      {variants ? (
+        <section className="pd__section">
+          <h4>Variants</h4>
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Variant</th><th>SKU</th><th className="table__num">Price</th><th className="table__num">Stock</th></tr></thead>
+              <tbody>
+                {variants.map((v) => (
+                  <tr key={v.id}><td>{v.variant_label || v.title}</td><td>{v.sku}</td><td className="table__num">{inr(v.price)}</td><td className="table__num">{v.stock}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      {detail.description ? (
+        <section className="pd__section"><h4>Description</h4><p className="pd-long">{detail.description}</p></section>
+      ) : null}
+
+      {metafields.length ? (
+        <section className="pd__section">
+          <h4>Product details (metafields)</h4>
+          <dl className="pd__meta">
+            {metafields.map((m) => (
+              <div key={`${m.namespace}.${m.key}`} className={formatMetafield(m).kind === 'long' ? 'is-wide' : ''}>
+                <dt title={`${m.namespace}.${m.key}`}>{metafieldLabel(m, names || {})}</dt>
+                <dd><MetafieldValue m={m} /></dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
+
+      <div className={`pd__notice ${detail.shopify_last_error ? 'is-error' : ''}`}>
+        <Icon name={detail.shopify_last_error ? 'alert' : detail.shopify_published_at ? 'checkCircle' : 'spark'} size={17} />
+        <div>
+          {detail.shopify_last_error ? <p><strong>Last sync failed:</strong> {detail.shopify_last_error}</p> : null}
+          {!detail.shopify_product_id ? (
+            <p>Not on the store yet. <strong>{publishText}</strong> creates it with its images and variants and makes it live on {channel}.</p>
+          ) : detail.shopify_published_at ? (
+            <p>Live on {channel} since {formatDate(detail.shopify_published_at)}. Edits by the seller need <strong>{publishText}</strong> to show on the store.</p>
+          ) : (
+            <p>Saved on the store as a hidden product. Press <strong>{publishText}</strong> to make it live on {channel}.</p>
+          )}
+          {shopifyNumber && shopDomain ? (
+            <a className="pd-link" href={`https://${shopDomain}/admin/products/${shopifyNumber}`} target="_blank" rel="noreferrer">
+              Open in Shopify admin <Icon name="external" size={12} />
+            </a>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }
