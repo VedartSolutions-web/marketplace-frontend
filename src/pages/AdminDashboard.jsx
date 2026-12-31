@@ -3,6 +3,20 @@ import { Link } from 'react-router-dom';
 import { api, assetUrl, formatDate, inr, titleCase } from '../api.js';
 import { Badge, EmptyState, Icon, Spinner, useToast } from '../components/UI.jsx';
 
+/** Product photo, or a box icon when there is none or it fails to load. */
+function ProductThumb({ url }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [url]);
+  if (!url || failed) {
+    return (
+      <span className="thumb thumb--empty">
+        <Icon name="box" size={18} />
+      </span>
+    );
+  }
+  return <img className="thumb" src={assetUrl(url)} alt="" loading="lazy" onError={() => setFailed(true)} />;
+}
+
 // Dates as YYYY-MM-DD in the admin's own time zone.
 const ymd = (d) => {
   const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
@@ -181,11 +195,7 @@ export default function AdminDashboard() {
                       {a.top_products.map((p) => (
                         <tr key={`${p.product_id}-${p.seller_id}`}>
                           <td>
-                            {p.image_url ? (
-                              <img className="thumb" src={assetUrl(p.image_url)} alt="" loading="lazy" />
-                            ) : (
-                              <span className="thumb thumb--empty"><Icon name="box" size={18} /></span>
-                            )}
+                            <ProductThumb url={p.image_url} />
                           </td>
                           <td>
                             <strong>{p.title}</strong>
