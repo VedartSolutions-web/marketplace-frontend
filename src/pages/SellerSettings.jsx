@@ -109,6 +109,12 @@ export default function SellerSettings() {
                   )}
                 </Row>
                 <Row label="GSTIN" mono>{p?.gstin || 'Not registered'}</Row>
+                {p?.gstin && p?.gst_verification ? (
+                  <Row label="GST check">
+                    {p.gst_verification.active ? 'Verified' : p.gst_verification.status || 'Not active'}
+                    {p.gst_verification.legal_name ? ` · ${p.gst_verification.legal_name}` : ''}
+                  </Row>
+                ) : null}
                 <Row label="GST certificate">
                   {!p?.gstin ? (
                     <span className="muted">Not needed</span>
@@ -153,6 +159,9 @@ export default function SellerSettings() {
             <div className="card__body">
               <dl className="detail-list">
                 <Row label="Fulfilment">You pack and ship your orders</Row>
+                <Row label="Shipping partner">{partner || 'Not set'}</Row>
+                {p?.shipping_partner ? <Row label="Order tracking">{tracking}</Row> : null}
+                {p?.shipping_api_email ? <Row label="Partner login">{p.shipping_api_email}</Row> : null}
                 <Row label="Ships from" wide>
                   {join(p?.business_address, p?.business_city, p?.business_state, p?.business_pincode)}
                 </Row>

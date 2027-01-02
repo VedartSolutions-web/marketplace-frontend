@@ -181,6 +181,9 @@ export default function ProfileWizard() {
   const [prefilled, setPrefilled] = useState([]);
   // IFSC check: 'idle' | 'checking' | 'verified' | 'error'. `verified` is the code that was checked.
   const [ifsc, setIfsc] = useState({ status: 'idle', message: '', verified: '' });
+  // GSTIN check on the GST portal: 'idle' | 'checking' | 'verified' | 'error'.
+  // `result` holds the registered name, status and address of `result.gstin`.
+  const [gst, setGst] = useState({ status: 'idle', message: '', result: null });
   const [partners, setPartners] = useState([]);
   const [courierTesting, setCourierTesting] = useState(false);
 
@@ -199,6 +202,7 @@ export default function ProfileWizard() {
         }
         next.shipping_mode = p.shipping_mode || 'seller';
         setForm(next);
+        if (p.gst_verification) setGst({ status: 'verified', message: '', result: p.gst_verification });
         if (p.bank_ifsc && p.bank_address) {
           setIfsc({ status: 'verified', message: p.bank_name || '', verified: String(p.bank_ifsc).toUpperCase() });
         }
@@ -248,6 +252,54 @@ export default function ProfileWizard() {
     setForm((f) => ({ ...f, bank_ifsc: value, ...(value !== ifsc.verified ? { bank_address: '' } : {}) }));
     setErrors((prev) => ({ ...prev, bank_ifsc: undefined }));
     if (ifsc.status !== 'idle' && value !== ifsc.verified) setIfsc({ status: 'idle', message: '', verified: '' });
+  };
+
+  const changeGstin = (e) => {
+    const value = e.target.value.toUpperCase();
+    setForm((f) => ({ ...f, gstin: value }));
+    setErrors((prev) => ({ ...prev, gstin: undefined }));
+    if (gst.status !== 'idle' && value !== gst.result?.gstin) setGst({ status: 'idle', message: '', result: null });
+  };
+
+  // Checks the GSTIN on the GST portal and shows the registered name and address.
+  const verifyGstin = async () => {
+    const code = form.gstin.trim().toUpperCase();
+    if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(code)) {
+      setErrors((prev) => ({ ...prev, gstin: 'GSTIN must be 15 characters, e.g. 27ABCDE1234F1Z5.' }));
+      return;
+    }
+    setGst({ status: 'checking', message: '', result: null });
+    try {
+      const data = await api('/seller/gst/verify', { method: 'POST', body: { gstin: code, pan: form.pan.trim().toUpperCase() } });
+      if (!data.enabled) {
+        setGst({ status: 'idle', message: '', result: null });
+        return;
+      }
+      setGst({ status: data.active ? 'verified' : 'error', message: data.active ? '' : `This GSTIN is ${String(data.status || 'not active').toLowerCase()} on the GST portal.`, result: data });
+    } catch (err) {
+      setGst({ status: 'error', message: err.message, result: null });
+    }
+  };
+
+  // Copies the registered trade name and address from the GST record into the form.
+  const useGstDetails = () => {
+    const r = gst.result;
+    if (!r) return;
+    const state = STATES.find((s) => s.toLowerCase() === String(r.state || '').trim().toLowerCase());
+    const filled = {
+      business_name: r.trade_name || r.legal_name || '',
+      business_address: r.address || '',
+      business_city: r.city || '',
+      business_state: state || '',
+      business_pincode: /^[1-9][0-9]{5}$/.test(String(r.pincode || '')) ? String(r.pincode) : '',
+    };
+    setForm((f) => {
+      const updated = { ...f };
+      for (const [key, value] of Object.entries(filled)) if (value) updated[key] = value;
+      return updated;
+    });
+    setErrors((prev) => ({ ...prev, business_name: undefined, business_address: undefined, business_city: undefined, business_state: undefined, business_pincode: undefined }));
+    toast.success('Business name and address filled from your GST registration.');
   };
 
   // Looks the IFSC up in the bank directory, then fills the bank name and address.
@@ -325,6 +377,7 @@ export default function ProfileWizard() {
     setForm((f) => ({ ...f, shipping_api_secret: '' }));
     setProfile(data.profile);
     updateProfileState(data.profile);
+    if (data.profile?.gst_verification) setGst({ status: 'verified', message: '', result: data.profile.gst_verification });
     return data;
   };
 
@@ -354,6 +407,7 @@ export default function ProfileWizard() {
       if (err instanceof ApiError && err.details?.labels) {
         toast.error(`Please complete: ${err.details.labels.join(', ')}.`);
       } else {
+        if (err instanceof ApiError && err.details?.field) setErrors((prev) => ({ ...prev, [err.details.field]: err.message }));
         toast.error(err.message);
       }
     } finally {
@@ -486,12 +540,50 @@ export default function ProfileWizard() {
                 <Field
                   label="GSTIN"
                   htmlFor="gstin"
-                  error={errors.gstin}
-                  hint="Optional. Add it only if you are GST registered — you will then upload your GST certificate."
+                  error={errors.gstin || (gst.status === 'error' ? gst.message : undefined)}
+                  hint={
+                    gst.status === 'verified'
+                      ? undefined
+                      : profile?.gst_verification_enabled
+                        ? 'Optional. Add it only if you are GST registered, then press Verify. You will also upload your GST certificate.'
+                        : 'Optional. Add it only if you are GST registered — you will then upload your GST certificate.'
+                  }
                   tooltip="15 character GST identification number. Invoices carry this number, so it must match your GST registration."
                 >
-                  <input id="gstin" className="input" value={form.gstin} onChange={set('gstin')} placeholder="27ABCDE1234F1Z5" maxLength={15} style={{ textTransform: 'uppercase' }} />
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input id="gstin" className="input" value={form.gstin} onChange={changeGstin} placeholder="27ABCDE1234F1Z5" maxLength={15} style={{ textTransform: 'uppercase', flex: 1 }} />
+                    {profile?.gst_verification_enabled ? (
+                      <button
+                        type="button"
+                        className="btn btn--outline"
+                        onClick={verifyGstin}
+                        disabled={gst.status === 'checking' || gst.status === 'verified' || form.gstin.trim().length !== 15}
+                      >
+                        {gst.status === 'checking' ? 'Verifying…' : gst.status === 'verified' ? 'Verified' : 'Verify'}
+                      </button>
+                    ) : null}
+                  </div>
                 </Field>
+
+                {gst.result && form.gstin.trim().toUpperCase() === gst.result.gstin ? (
+                  <div className={`gst-card ${gst.result.active ? '' : 'gst-card--bad'}`}>
+                    <div className="gst-card__head">
+                      <Icon name={gst.result.active ? 'checkCircle' : 'alert'} size={16} />
+                      <strong>{gst.result.active ? 'GSTIN verified on the GST portal' : 'GSTIN is not active'}</strong>
+                      {gst.result.status ? <span className={`gst-card__status ${gst.result.active ? '' : 'is-bad'}`}>{gst.result.status}</span> : null}
+                    </div>
+                    <dl className="gst-card__grid">
+                      <div><dt>Legal name</dt><dd>{gst.result.legal_name || '—'}</dd></div>
+                      <div><dt>Trade name</dt><dd>{gst.result.trade_name || '—'}</dd></div>
+                      <div className="gst-card__wide"><dt>Registered address</dt><dd>{gst.result.address || '—'}</dd></div>
+                    </dl>
+                    {gst.result.active && (gst.result.trade_name || gst.result.legal_name || gst.result.address) ? (
+                      <button type="button" className="btn btn--ghost btn--sm" onClick={useGstDetails}>
+                        Use this name and address
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
 
                 <DocumentUpload
                   kind="pan"
@@ -633,6 +725,9 @@ export default function ProfileWizard() {
                       </div>
                     </li>
                   </ol>
+                  <p className="ship-how__note">
+                    <Icon name="checkCircle" size={14} /> No courier login or password needed.
+                  </p>
                 </div>
 
                 {selectedPartner && selectedPartner.live_tracking && !selectedPartner.auto_tracking && selectedPartner.credentials?.length ? (

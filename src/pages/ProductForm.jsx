@@ -189,6 +189,7 @@ function syncVariants(options, previous, defaults = {}) {
           compare_at_price: defaults.compare_at_price ?? '',
           stock: defaults.stock ?? '',
           weight_grams: '',
+          image: '',
         },
     );
 }
@@ -393,6 +394,7 @@ export default function ProductForm() {
                 compare_at_price: r.compare_at_price === null || r.compare_at_price === undefined ? '' : String(r.compare_at_price),
                 stock: r.stock === null || r.stock === undefined ? '' : String(r.stock),
                 weight_grams: r.weight_grams === null || r.weight_grams === undefined ? '' : String(r.weight_grams),
+                image: r.variant_image || '',
               })),
             );
           }
@@ -709,6 +711,42 @@ export default function ProductForm() {
     const value = e.target.value;
     setVariants((prev) => prev.map((v, i) => (i === index ? { ...v, [key]: value } : v)));
     setErrors((prev) => ({ ...prev, variants: undefined }));
+  };
+
+  // ---- variant photos ----------------------------------------------------
+  // `photoFor` is the index of the variant whose photo picker is open.
+  const [photoFor, setPhotoFor] = useState(null);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const photoInput = useRef(null);
+
+  const setVariantPhoto = (index, image) => {
+    setVariants((prev) => prev.map((v, i) => (i === index ? { ...v, image } : v)));
+  };
+
+  // Same photo for every variant that shares one option value (e.g. all "Red").
+  const usePhotoForValue = (index, optionIndex) => {
+    const source = variants[index];
+    if (!source?.image) return;
+    const value = source.option_values[optionIndex];
+    setVariants((prev) => prev.map((v) => (v.option_values[optionIndex] === value ? { ...v, image: source.image } : v)));
+    toast.success(`Photo used for every “${value}” variant.`);
+  };
+
+  const uploadVariantPhoto = async (file) => {
+    if (!file || photoFor === null) return;
+    setPhotoUploading(true);
+    try {
+      const data = await prepareImageForUpload(file);
+      const result = await api('/seller/products/image', { method: 'POST', body: { data } });
+      const stored = result?.image?.path || result?.image?.url;
+      if (!stored) throw new Error('The image was uploaded but no URL came back. Please try again.');
+      setVariantPhoto(photoFor, stored);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setPhotoUploading(false);
+      if (photoInput.current) photoInput.current.value = '';
+    }
   };
 
   const applyBulk = () => {
@@ -1039,6 +1077,7 @@ export default function ProductForm() {
               compare_at_price: v.compare_at_price === '' ? null : Number(v.compare_at_price),
               stock: Number(v.stock),
               weight_grams: Number(v.weight_grams),
+              image: v.image || null,
             })),
           }
         : {};
@@ -1192,7 +1231,7 @@ export default function ProductForm() {
                       className="input"
                       value={form.description}
                       onChange={set('description')}
-                      placeholder="Describe the product."
+                      placeholder="Describe the product: what it is made of, its size, finish, what is in the box and how to care for it. e.g. Pair of hand-polished solid brass diyas, 3 inch each, ideal for Diwali puja and home decor."
                     />
                   </Field>
 
@@ -1445,6 +1484,7 @@ export default function ProductForm() {
                             <table className="table">
                               <thead>
                                 <tr>
+                                  <th>Photo</th>
                                   <th>Variant</th>
                                   <th>SKU</th>
                                   <th>Price (₹)</th>
@@ -1456,6 +1496,17 @@ export default function ProductForm() {
                               <tbody>
                                 {variants.map((v, index) => (
                                   <tr key={comboKey(v.option_values)}>
+                                    <td>
+                                      <button
+                                        type="button"
+                                        className={`variant-photo ${v.image ? 'has-photo' : ''}`}
+                                        onClick={() => setPhotoFor(index)}
+                                        aria-label={`${v.image ? 'Change' : 'Add'} photo for ${v.option_values.join(' / ')}`}
+                                        title={v.image ? 'Change photo' : 'Add photo'}
+                                      >
+                                        {v.image ? <img src={assetUrl(v.image)} alt="" /> : <Icon name="image" size={18} />}
+                                      </button>
+                                    </td>
                                     <td><strong>{v.option_values.join(' / ')}</strong></td>
                                     <td><input className="input" style={{ minWidth: 130 }} aria-label={`SKU for ${v.option_values.join(' / ')}`} value={v.sku} onChange={setVariant(index, 'sku')} /></td>
                                     <td><input className="input" style={{ width: 96 }} type="number" min="0" step="0.01" aria-label={`Price for ${v.option_values.join(' / ')}`} value={v.price} onChange={setVariant(index, 'price')} /></td>
@@ -1469,7 +1520,8 @@ export default function ProductForm() {
                           </div>
                           <p className="small muted">
                             {variants.length} variant{variants.length === 1 ? '' : 's'}. Removing an option value deletes
-                            its variants when you save. The product images above are shared by every variant.
+                            its variants when you save. The product images above are shared by every variant; add a photo to a
+                            variant to show it when a customer picks that option.
                           </p>
                         </>
                       ) : (
@@ -2113,6 +2165,71 @@ export default function ProductForm() {
             <textarea id="new_hsn_description" className="input" rows={2} maxLength={200} value={hsnForm.description} placeholder="e.g. Wooden tableware and kitchenware" onChange={(e) => setHsnForm((f) => ({ ...f, description: e.target.value }))} />
           </Field>
         </div>
+      </Modal>
+
+      <Modal
+        open={photoFor !== null && Boolean(variants[photoFor])}
+        onClose={() => setPhotoFor(null)}
+        title={photoFor !== null && variants[photoFor] ? `Photo for ${variants[photoFor].option_values.join(' / ')}` : 'Variant photo'}
+        subtitle="Customers see this photo when they pick this option. Choose one of the product images or upload a new one."
+        footer={
+          <>
+            {photoFor !== null && variants[photoFor]?.image ? (
+              <button type="button" className="btn btn--ghost" onClick={() => setVariantPhoto(photoFor, '')}>
+                Remove photo
+              </button>
+            ) : null}
+            <button type="button" className="btn btn--primary" onClick={() => setPhotoFor(null)}>
+              Done
+            </button>
+          </>
+        }
+      >
+        {photoFor !== null && variants[photoFor] ? (
+          <div className="stack">
+            <div className="variant-photo-grid">
+              {[...new Set([...form.images, ...variants.map((v) => v.image).filter(Boolean)])].map((src) => (
+                <button
+                  key={src}
+                  type="button"
+                  className={`variant-photo-pick ${variants[photoFor].image === src ? 'is-active' : ''}`}
+                  onClick={() => setVariantPhoto(photoFor, src)}
+                  aria-pressed={variants[photoFor].image === src}
+                >
+                  <img src={assetUrl(src)} alt="" loading="lazy" />
+                  {variants[photoFor].image === src ? <span className="variant-photo-pick__tick"><Icon name="check" size={14} /></span> : null}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="variant-photo-pick variant-photo-pick--upload"
+                onClick={() => photoInput.current?.click()}
+                disabled={photoUploading}
+              >
+                {photoUploading ? <Spinner /> : <Icon name="upload" size={20} />}
+                <span>{photoUploading ? 'Uploading…' : 'Upload photo'}</span>
+              </button>
+            </div>
+            <input
+              ref={photoInput}
+              type="file"
+              accept={imageAcceptAttribute()}
+              hidden
+              onChange={(e) => uploadVariantPhoto(e.target.files?.[0])}
+            />
+            {variants[photoFor].image && variants[photoFor].option_values.length ? (
+              <div className="variant-photo-apply">
+                {variants[photoFor].option_values.map((value, optionIndex) =>
+                  variants.filter((v) => v.option_values[optionIndex] === value).length > 1 ? (
+                    <button key={value} type="button" className="btn btn--ghost btn--sm" onClick={() => usePhotoForValue(photoFor, optionIndex)}>
+                      Use for every “{value}” variant
+                    </button>
+                  ) : null,
+                )}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </Modal>
     </div>
   );

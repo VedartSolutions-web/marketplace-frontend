@@ -63,6 +63,29 @@ function ReviewStatus({ items }) {
   );
 }
 
+const STORE_STATUS = {
+  active: ['Active', 'Customers can find and buy it on mechitrakar.com.'],
+  draft: ['Draft', 'Saved on mechitrakar.com but not shown to customers.'],
+  unlisted: ['Unlisted', 'Can be bought from a direct link, but it is hidden from search and collections.'],
+  archived: ['Archived', 'Hidden from customers and from the store.'],
+  deleted: ['Removed', 'No longer on mechitrakar.com.'],
+};
+
+/** The product's status in the mechitrakar.com store, as Shopify reports it. */
+function StoreStatus({ items }) {
+  const status = items.map((i) => i.shopify_status).find(Boolean);
+  if (!status) {
+    return <div className="store-status store-status--none">Store: not added yet</div>;
+  }
+  const [label, help] = STORE_STATUS[status] || [status, ''];
+  return (
+    <div className={`store-status store-status--${status}`} title={help}>
+      <span className="store-status__dot" aria-hidden="true" />
+      Store: {label}
+    </div>
+  );
+}
+
 export default function Products() {
   const { profileComplete, profile } = useAuth();
   const toast = useToast();
@@ -143,6 +166,7 @@ export default function Products() {
                     </td>
                     <td>
                       <ReviewStatus items={[product]} />
+                      <StoreStatus items={[product]} />
                     </td>
                     <td>
                       <div className="row-actions">
@@ -289,6 +313,7 @@ export default function Products() {
                         <td className="table__num">{stock}</td>
                         <td>
                           <ReviewStatus items={group.items} />
+                          <StoreStatus items={group.items} />
                         </td>
                         <td>
                           <div className="row-actions" onClick={(e) => e.stopPropagation()}>

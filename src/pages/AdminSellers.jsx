@@ -275,7 +275,9 @@ export default function AdminSellers() {
                         <span className={`type-pill ${s.shipping_mode === 'mechitrakar' ? 'type-pill--mc' : ''}`}>
                           {s.shipping_mode === 'mechitrakar' ? 'MeChitrakar ships' : 'Self-ship'}
                         </span>
-                        <div className="tiny muted" style={{ marginTop: 4 }}>{s.gstin ? 'GST registered' : 'No GSTIN'}</div>
+                        <div className="tiny muted" style={{ marginTop: 4 }}>
+                          {!s.gstin ? 'No GSTIN' : s.gst_verification?.active ? 'GST verified ✓' : s.gst_verification ? `GST ${String(s.gst_verification.status || 'not active').toLowerCase()}` : 'GST not verified'}
+                        </div>
                       </td>
                       <td>
                         <a className="link-btn" href={`mailto:${s.email}`}>{s.email}</a>
@@ -396,6 +398,21 @@ export default function AdminSellers() {
             <div><div className="tiny muted">Phone</div>{viewing.seller_phone || '—'}</div>
             <div><div className="tiny muted">PAN</div><span className="mono">{viewing.pan || 'Pending'}</span></div>
             <div><div className="tiny muted">GSTIN</div><span className="mono">{viewing.gstin || 'Not given'}</span></div>
+            {viewing.gstin ? (
+              <div>
+                <div className="tiny muted">GST portal check</div>
+                {viewing.gst_verification ? (
+                  <>
+                    <span style={{ color: viewing.gst_verification.active ? 'var(--ok)' : 'var(--danger, #c0392b)', fontWeight: 600 }}>
+                      {viewing.gst_verification.status || 'Checked'}
+                    </span>
+                    <div className="tiny muted">{viewing.gst_verification.legal_name}{viewing.gst_verification.trade_name ? ` · ${viewing.gst_verification.trade_name}` : ''}</div>
+                  </>
+                ) : (
+                  <span className="muted">Not verified</span>
+                )}
+              </div>
+            ) : null}
             <div>
               <div className="tiny muted">PAN card</div>
               {viewing.has_pan_document ? (
