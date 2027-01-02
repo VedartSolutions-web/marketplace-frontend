@@ -125,10 +125,16 @@ const presetLabel = (p) =>
 
 const metaId = (m) => `${m.namespace}.${m.key}`.toLowerCase();
 // Rich text is stored as JSON; the form edits it as plain lines of text.
+// Bullet points show as lines starting with "• ".
+const BULLET = /^[•\-*]\s+/;
 const richToText = (value) => {
   try {
-    const collect = (node) =>
-      node?.type === 'text' ? node.value || '' : (node?.children || []).map(collect).join(node?.type === 'root' || node?.type === 'list' ? '\n' : '');
+    const collect = (node) => {
+      if (node?.type === 'text') return node.value || '';
+      const inner = (node?.children || []).map(collect);
+      if (node?.type === 'list-item') return `• ${inner.join('')}`;
+      return inner.join(node?.type === 'root' || node?.type === 'list' ? '\n' : '');
+    };
     return collect(JSON.parse(value));
   } catch {
     return String(value ?? '');
@@ -137,13 +143,26 @@ const richToText = (value) => {
 const textToRich = (text) => {
   const lines = String(text).split('\n').map((l) => l.trim()).filter(Boolean);
   if (!lines.length) return '';
-  return JSON.stringify({
-    type: 'root',
-    children: lines.map((line) => ({ type: 'paragraph', children: [{ type: 'text', value: line }] })),
-  });
+  const children = [];
+  for (const line of lines) {
+    if (BULLET.test(line)) {
+      const item = { type: 'list-item', children: [{ type: 'text', value: line.replace(BULLET, '') }] };
+      const last = children[children.length - 1];
+      if (last?.type === 'list') last.children.push(item);
+      else children.push({ type: 'list', listType: 'unordered', children: [item] });
+    } else {
+      children.push({ type: 'paragraph', children: [{ type: 'text', value: line }] });
+    }
+  }
+  return JSON.stringify({ type: 'root', children });
 };
 const metaToForm = (m) => (m.type === 'rich_text_field' ? richToText(m.value) : m.value);
-const metaToApi = (m) => (m.type === 'rich_text_field' ? textToRich(m.value) : String(m.value).trim());
+// Unchanged rich text goes back exactly as Shopify stored it (bold, headings…).
+const metaToApi = (m) => {
+  if (m.type !== 'rich_text_field') return String(m.value).trim();
+  if (m.original && richToText(m.original) === m.value) return m.original;
+  return textToRich(m.value);
+};
 const metaDisplay = (m) => {
   const v = String(m.value ?? '');
   if (!v) return '—';
@@ -269,6 +288,8 @@ const EMPTY = {
   hsn_id: '', // HSN code picked on Pricing & tax; its GST rate is used
   video_url: '', // one product video (our upload, max 5 MB)
   tags: '',
+  seo_title: '', // search engine listing; blank uses the title
+  seo_description: '', // blank uses the description
   images: [],
   sku: '',
   price: '',
@@ -410,7 +431,12 @@ export default function ProductForm() {
             images,
             hsn_id: savedHsnId,
             metafields: Array.isArray(p.metafields)
-              ? p.metafields.map((m) => ({ ...BLANK_METAFIELD, ...m, value: metaToForm(m) }))
+              ? p.metafields.map((m) => ({
+                  ...BLANK_METAFIELD,
+                  ...m,
+                  value: metaToForm(m),
+                  ...(m.type === 'rich_text_field' ? { original: m.value } : {}),
+                }))
               : [],
           });
         }
@@ -771,7 +797,8 @@ export default function ProductForm() {
       if (String(value).trim() === '') {
         return index < 0 ? f : { ...f, metafields: f.metafields.filter((_, i) => i !== index) };
       }
-      const entry = { namespace: def.namespace, key: def.key, type: def.type, value };
+      const previous = index < 0 ? null : f.metafields[index];
+      const entry = { namespace: def.namespace, key: def.key, type: def.type, value, ...(previous?.original ? { original: previous.original } : {}) };
       return {
         ...f,
         metafields: index < 0 ? [...f.metafields, entry] : f.metafields.map((m, i) => (i === index ? entry : m)),
@@ -1234,6 +1261,53 @@ export default function ProductForm() {
                       placeholder="Describe the product: what it is made of, its size, finish, what is in the box and how to care for it. e.g. Pair of hand-polished solid brass diyas, 3 inch each, ideal for Diwali puja and home decor."
                     />
                   </Field>
+
+                  <div className="seo-box field--full">
+                    <div className="seo-box__head">
+                      <div>
+                        <strong>Search engine listing</strong>
+                        <p className="tiny muted">How this product appears on Google. Leave blank to use the title and description.</p>
+                      </div>
+                    </div>
+                    <div className="seo-preview" aria-label="Google preview">
+                      <span className="seo-preview__site">mechitrakar.com › products</span>
+                      <span className="seo-preview__title">{(form.seo_title || form.title || 'Product title').slice(0, 70)}</span>
+                      <span className="seo-preview__desc">
+                        {(form.seo_description || String(form.description || '').replace(/\s+/g, ' ') || 'Product description').slice(0, 160)}
+                      </span>
+                    </div>
+                    <Field
+                      label="Page title"
+                      htmlFor="seo_title"
+                      hint={`${form.seo_title.length} of 70 characters recommended`}
+                      tooltip="The blue headline on Google. Put the main search words first, e.g. Chhatrapati Shivaji Maharaj 3D Wooden Frame | Sunder Arts."
+                    >
+                      <input
+                        id="seo_title"
+                        className="input"
+                        value={form.seo_title}
+                        onChange={set('seo_title')}
+                        placeholder={form.title || 'Same as the product title'}
+                        maxLength={255}
+                      />
+                    </Field>
+                    <Field
+                      label="Meta description"
+                      htmlFor="seo_description"
+                      hint={`${form.seo_description.length} of 160 characters recommended`}
+                      tooltip="The short text under the headline on Google. Say what it is and why to buy it, in one or two sentences."
+                    >
+                      <textarea
+                        id="seo_description"
+                        className="input"
+                        rows={3}
+                        value={form.seo_description}
+                        onChange={set('seo_description')}
+                        placeholder="e.g. Handcrafted 3D wooden shadow frame with acrylic glass. Perfect for home, office or gifting. Free shipping across India."
+                        maxLength={320}
+                      />
+                    </Field>
+                  </div>
 
                   <Field
                     label="Product images"
@@ -1855,6 +1929,8 @@ export default function ProductForm() {
                       <div><span>Product type</span><strong>{form.product_type || '—'}</strong></div>
                       <div><span>Brand</span><strong>{vendorName || '—'}</strong></div>
                       <div><span>Tags</span><strong>{form.tags || '—'}</strong></div>
+                      <div><span>Search title</span><strong>{form.seo_title || form.title || '—'}</strong></div>
+                      <div><span>Search description</span><strong>{form.seo_description || 'Uses the description'}</strong></div>
                       <div>
                         <span>Images</span>
                         <strong>{form.images.length ? `${form.images.length} added` : '—'}</strong>

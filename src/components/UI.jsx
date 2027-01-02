@@ -7,7 +7,7 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { titleCase } from '../api.js';
+import { sessionHasEnded, titleCase } from '../api.js';
 
 /* ------------------------------------------------------------------ icons */
 const PATHS = {
@@ -311,7 +311,8 @@ export function ToastProvider({ children }) {
   const api = useMemo(
     () => ({
       success: (message, title) => push(message, 'success', title),
-      error: (message, title) => push(message, 'error', title),
+      // No error toasts once the sign-in has ended: the login page opens instead.
+      error: (message, title) => (sessionHasEnded() ? undefined : push(message, 'error', title)),
       info: (message, title) => push(message, 'info', title),
     }),
     [push],

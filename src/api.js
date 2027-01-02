@@ -86,6 +86,12 @@ export function uploadSrc(path, url) {
   return assetUrl(url || '');
 }
 
+// Set once the server says the sign-in is no longer valid. The app then opens
+// the login page instead of showing "Please sign in" errors on every request.
+let sessionEnded = false;
+export const sessionHasEnded = () => sessionEnded;
+export const SESSION_ENDED_EVENT = 'mechitrakar:session-ended';
+
 export async function api(path, { method = 'GET', body, signal } = {}) {
   const headers = {};
   const token = getToken();
@@ -111,6 +117,10 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   if (!res.ok) {
     if (res.status === 401 && ['BAD_TOKEN', 'NO_TOKEN', 'NO_USER'].includes(payload.code)) {
       setToken(null);
+      if (!sessionEnded) {
+        sessionEnded = true;
+        window.dispatchEvent(new CustomEvent(SESSION_ENDED_EVENT, { detail: { code: payload.code } }));
+      }
     }
     throw new ApiError(
       payload.error || `Request failed (${res.status}).`,

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, setToken, getToken, getAdminToken, setAdminToken } from './api.js';
+import { api, setToken, getToken, getAdminToken, setAdminToken, SESSION_ENDED_EVENT } from './api.js';
 
 const AuthContext = createContext(null);
 
@@ -89,6 +89,27 @@ export function AuthProvider({ children }) {
     setProfile(null);
     setProfileComplete(false);
   }, []);
+
+  // The server no longer accepts this sign-in (expired, signed out elsewhere):
+  // go to the login page, and come back to this page after signing in. An
+  // admin viewing a seller's panel returns to their own admin session.
+  useEffect(() => {
+    const onEnded = () => {
+      const adminToken = getAdminToken();
+      if (adminToken && impersonatedBy) {
+        setAdminToken(null);
+        setToken(adminToken);
+        window.location.assign('/admin/sellers');
+        return;
+      }
+      logout();
+      const here = `${window.location.pathname}${window.location.search}`;
+      if (window.location.pathname.startsWith('/login')) return;
+      window.location.assign(`/login?expired=1&next=${encodeURIComponent(here)}`);
+    };
+    window.addEventListener(SESSION_ENDED_EVENT, onEnded);
+    return () => window.removeEventListener(SESSION_ENDED_EVENT, onEnded);
+  }, [impersonatedBy, logout]);
 
   const updateProfileState = useCallback((nextProfile) => {
     if (!nextProfile) return;

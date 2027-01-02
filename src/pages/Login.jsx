@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import AuthShell from '../components/AuthShell.jsx';
 import OtpForm from '../components/OtpForm.jsx';
 import { Field, Icon, useToast } from '../components/UI.jsx';
@@ -14,8 +14,14 @@ export default function Login() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [verifyEmail, setVerifyEmail] = useState('');
+  const [params] = useSearchParams();
+  const location = useLocation();
+  const expired = params.get('expired') === '1';
+  // Where to go after signing in: the page the session ended on, if it is ours.
+  const wanted = params.get('next') || location.state?.from || '';
+  const next = /^\/(?!\/)/.test(wanted) && !wanted.startsWith('/login') ? wanted : '/dashboard';
 
-  if (user) return <Navigate to="/dashboard" replace />;
+  if (user) return <Navigate to={next} replace />;
 
   const update = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
@@ -25,7 +31,7 @@ export default function Login() {
     setError('');
     try {
       await login(form.email.trim(), form.password);
-      navigate('/dashboard', { replace: true });
+      navigate(next, { replace: true });
     } catch (err) {
       if (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') {
         setVerifyEmail(err.details?.email || form.email.trim());
@@ -77,6 +83,13 @@ export default function Login() {
           <p>Manage your products, orders and payouts.</p>
         </div>
 
+        {expired && !error ? (
+          <div className="alert alert--info" role="status">
+            <Icon name="clock" size={17} />
+            <p>Your session has ended. Please sign in again to continue where you left off.</p>
+          </div>
+        ) : null}
+
         <form onSubmit={submit} noValidate>
           <Field label="Email address" htmlFor="email" required>
             <input
@@ -120,6 +133,25 @@ export default function Login() {
           New to MeChitrakar? <Link to="/register">Create a seller account</Link>
         </p>
 
+        {/* Demo logins are for local development only, never on the live site. */}
+        {import.meta.env.DEV ? (
+          <div className="auth-demo">
+            <strong>Demo accounts</strong>
+            <div className="row-between" style={{ marginTop: 6 }}>
+              <span>Seller · seller@mechitrakar.com</span>
+              <button type="button" onClick={() => fillDemo('seller')}>
+                Use seller
+              </button>
+            </div>
+            <div className="row-between" style={{ marginTop: 4 }}>
+              <span>Admin · admin@mechitrakar.com</span>
+              <button type="button" onClick={() => fillDemo('admin')}>
+                Use admin
+              </button>
+            </div>
+            <p style={{ marginTop: 6 }}>Password: Seller@12345 / Admin@12345</p>
+          </div>
+        ) : null}
       </div>
     </AuthShell>
   );
